@@ -43,6 +43,7 @@ DK_RANGE = 10             # slice offsets searched
 DK_SAMPLE_SLICES = 5      # slices of A used for the slice offset
 OVERLAP_MIN_PX = 600      # pairs with less overlap are skipped
 MAX_TRIES = 50
+MIN_CORR_XY = 0.2         # below: the two images do not overlap
 
 
 def view_key(path):
@@ -182,7 +183,9 @@ def render_pair(ev, layers, args, optics, emulsion, background):
     ja, jb = pick_pair(rng, exclude)
     sa, sb = imagestats.read_stack(ja), imagestats.read_stack(jb)
     dx, dy, dk, cxy, cz = measure_offset(sa, sb)
-    if optics.size_px - abs(dx) >= OVERLAP_MIN_PX:
+    shifted = abs(dx) >= optics.size_px // 4
+    if optics.size_px - abs(dx) >= OVERLAP_MIN_PX and shifted \
+        and cxy >= MIN_CORR_XY:
       break
     exclude.add(view_key(ja)[0])
   o = replace(optics, n_slices=len(sa), size_px=sa[0].shape[0])
@@ -193,6 +196,12 @@ def render_pair(ev, layers, args, optics, emulsion, background):
     k = base.to_view(np.asarray(ev.vertex)[None, :])[0, 2]
     if 0 <= k + dk <= o.n_slices - 1:
       break
+  else:
+    # Vertex slice drawn directly inside both stacks (layer ignored)
+    s = rng.uniform(max(0, -dk), min(o.n_slices - 1, o.n_slices - 1 - dk))
+    vdev = float(devz.to_dev(np.array([ev.vertex[2]]))[0])
+    base = render.View(base.cx, base.cy,
+                       vdev - (s - (o.n_slices - 1) / 2.) * o.dz_um, devz, o)
   # Vertex column / row in A inside the overlap, margin from both views
   m, n = cli.VERTEX_MARGIN_PX, o.size_px
   col = rng.uniform(max(m, dx + m), min(n - m, n + dx - m))
