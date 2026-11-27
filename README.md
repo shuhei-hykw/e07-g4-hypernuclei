@@ -1014,6 +1014,15 @@ n_tracks_max 2 / 3 / 7, logistic 0 / 1 / 5, against v26 captures 4 /
 famous, clear, centred events from another scan, so they are biased
 towards visible; still, the sim captures may be fainter or plainer than
 real ones, and the ranking verdict from the sim alone is a lower bound.
+The crops hold fewer candidates than a view of the same area (2-12 k
+against ~31 k), so the area scaling is optimistic; scaled by the
+candidate count instead (rank x 31 k / crop count) darkness gives 1 /
+2 / 3 and n_tracks_max 0 / 2 / 6 of 9 within 16 / 64 / 256. The
+feature percentiles (e07-fullscan 5108d08, `special_realism.txt`)
+place the specials slightly above the sim captures (n_tracks_max 0.86
+against 0.76, darkness 0.97 against 0.96; Mann-Whitney p 0.11-0.34):
+the sim is at most mildly under-rendered, and a budget of a few
+candidates per view stays out of reach on both.
 Real-data recall (e07-fullscan `scripts/star_recall.py`,
 `results/fullscan_union/star_recall.txt`): the 70 eye-good stars found
 again in 166 overlapping neighbour views; at 12 um A 0.75, B' 0.61,
