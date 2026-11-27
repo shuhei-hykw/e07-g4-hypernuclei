@@ -973,6 +973,15 @@ signal grains and weights in both, the vertex in the overlap and in
 both stacks. It tests cross-view presence of a capture point, which the
 single-view sets cannot; a test pair gave dx -985, dy 2, dk -2 px and a
 signal correlation of 0.999 between the two views.
+Real-star ranking on the owner pool (e07-fullscan b50d497,
+`recall_curve.txt`, 70 eye-good stars, 12 um): top 16 per view
+logistic 0.51, without mean_intens 0.41, darkness 0.34, n_tracks_max
+0.34, random 0.11; logistic - darkness +17 [+4, +29] points. This is
+the opposite of v26 captures (no gain over darkness): nuclear stars
+are a larger, A-selected population, so the round-2 labels decide.
+Without blobs (thickness <= 5 px) the cross-view reappearance of the
+darkness top 16 falls from 0.47 to 0.21 (6 um), so most of it was
+blobs.
 Real-data recall (e07-fullscan `scripts/star_recall.py`,
 `results/fullscan_union/star_recall.txt`): the 70 eye-good stars found
 again in 166 overlapping neighbour views; at 12 um A 0.75, B' 0.61,

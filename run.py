@@ -77,6 +77,7 @@ COMMANDS: dict[str, str] = {
   "candchance":  "module.candchance",
   "candscore":   "module.candscore",
   "blobfeat":    "module.blobfeat",
+  "crossview":   "module.crossview",
   "mipdensity":  "module.mipdensity",
   "singletrack": "module.singletrack",
   "layerdepth":  "module.layerdepth",
