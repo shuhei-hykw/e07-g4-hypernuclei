@@ -28,6 +28,7 @@ Commands:
   candchance   chance-subtracted ranking (learned vs darkness)
   candscore    frozen logistic ranker: fit and apply
   specialsrank darkness ranking of B' points on real special events
+  specialsreview review rank of the specials vs shifted controls
   specialsveto veto check of candidate arms on the specials at 0.507
   mipdensity   in-plane MIP grain density from flat tracks
   layerdepth   physical step from the emulsion layer extent
@@ -83,6 +84,7 @@ COMMANDS: dict[str, str] = {
   "layerdepth":  "module.layerdepth",
   "specialsrank": "module.specials_rank",
   "specialsveto": "module.specials_veto",
+  "specialsreview": "module.specials_review",
   "efficiency":  "module.efficiency",
   "report":      "module.report",
   "zbias":       "module.zbias",

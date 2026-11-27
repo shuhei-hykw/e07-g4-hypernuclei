@@ -1002,6 +1002,18 @@ review crop sees. On v26 nagara: 47 % one to one, 57 % any candidate
 (any candidate) is +33 % at 12 um and +26 % at 6 um (two-view A: +36 /
 +27 %). Per-candidate labels for learned rankers:
 `data/union_audit/simlabels.py` (output/simlabels/).
+An oracle trained on sim truth (e07-fullscan 59d6621) does not beat
+darkness on v26 (far AUC 0.50, no leak): the candidate features do not
+single out sim captures. The real special events (known hypernuclear
+events, `./run.py specialsreview`, `output/specials_review_tol{15,30}
+.md`, all A and B' candidates of each crop, rank scaled to a 2048 px
+view, p against 200 shifted controls) rank much higher: at 15 um,
+within the top 16 / 64 / 256 per view darkness 1 / 3 / 5 of 9,
+n_tracks_max 2 / 3 / 7, logistic 0 / 1 / 5, against v26 captures 4 /
+8 / 14 % (darkness) and 0 / 5 / 25 % (n_tracks). The specials are
+famous, clear, centred events from another scan, so they are biased
+towards visible; still, the sim captures may be fainter or plainer than
+real ones, and the ranking verdict from the sim alone is a lower bound.
 Real-data recall (e07-fullscan `scripts/star_recall.py`,
 `results/fullscan_union/star_recall.txt`): the 70 eye-good stars found
 again in 166 overlapping neighbour views; at 12 um A 0.75, B' 0.61,
