@@ -2,8 +2,9 @@
 
   ./run.py crossview NAME [NAME ...] [--tol-z UM] [-o FILE]
 
-Each NAME (several are pooled; event numbers must differ) is a pair of datasets from ./run.py twoview (data/images/NAME_A,
-NAME_B, one event in both with pair.json). The fullscan inputs are read
+Each NAME (several are pooled; event numbers must differ) is a pair
+of datasets from ./run.py twoview (data/images/NAME_A, NAME_B, one
+event in both with pair.json). The fullscan inputs are read
 from e07-fullscan results/sim_eval/NAME_{A,B}{,_real}_{methodA_
 production.csv, bprime.csv, features.parquet} (embedded and the real
 views alone). Per view the union pool is every method-A candidate and
