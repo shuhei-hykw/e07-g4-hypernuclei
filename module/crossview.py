@@ -1,8 +1,8 @@
 """Cross-view presence of review candidates on two-view embedded sets.
 
-  ./run.py crossview NAME [--tol-z UM] [-o output/crossview_NAME.md]
+  ./run.py crossview NAME [NAME ...] [--tol-z UM] [-o FILE]
 
-NAME is a pair of datasets from ./run.py twoview (data/images/NAME_A,
+Each NAME (several are pooled; event numbers must differ) is a pair of datasets from ./run.py twoview (data/images/NAME_A,
 NAME_B, one event in both with pair.json). The fullscan inputs are read
 from e07-fullscan results/sim_eval/NAME_{A,B}{,_real}_{methodA_
 production.csv, bprime.csv, features.parquet} (embedded and the real
@@ -10,8 +10,8 @@ views alone). Per view the union pool is every method-A candidate and
 the top UNION_TOP B' points by darkness. A candidate of A is present in
 B when a pool candidate of B lies within TOL_XY_UM in XY and --tol-z
 (default TOL_Z_UM; A vertex depth scatters by ~11 um between real
-views) in depth after the pair offset (dx, dy, dk); only candidates whose mapped
-position falls inside B by EDGE_PX count. Reported:
+views) in depth after the pair offset (dx, dy, dk); only candidates
+whose mapped position falls inside B by EDGE_PX count. Reported:
   capture found in A, in B, in both (TOLS, union pool)
   presence rate of the capture candidates of A against the other A
   candidates of the overlap, embedded and real
@@ -119,19 +119,26 @@ def found_top(df, score, tol, events):
 def main():
   parser = argparse.ArgumentParser(
     description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-  parser.add_argument("name")
+  parser.add_argument("names", nargs="+",
+                      help="two-view sets (distinct event numbers)")
   parser.add_argument("--tol-z", type=float, default=TOL_Z_UM)
   parser.add_argument("-o", "--output")
   args = parser.parse_args()
 
   pairs, size = {}, None
-  for d in sorted((IMAGE_DIR / f"{args.name}_A").glob("ev*")):
+  dirs = [d for n in args.names
+          for d in sorted((IMAGE_DIR / f"{n}_A").glob("ev*"))]
+  if len({d.name for d in dirs}) != len(dirs):
+    raise SystemExit("event numbers repeat across the sets")
+  for d in dirs:
     pairs[d.name] = json.loads((d / "pair.json").read_text())
     size = size or json.loads((d / "truth.json").read_text())["size_px"]
   events = sorted(pairs)
-  sets = {(t, r): load(args.name, t, r) for t in "AB" for r in (0, 1)}
+  sets = {(t, r): pd.concat([load(n, t, r) for n in args.names],
+                            ignore_index=True)
+          for t in "AB" for r in (0, 1)}
   rng = np.random.default_rng(cr.SEED)
-  text = [f"# Cross-view presence on {args.name}", "",
+  text = [f"# Cross-view presence on {' + '.join(args.names)}", "",
           f"{len(events)} events; union pool per view (A + top "
           f"{UNION_TOP} B'); present = a pool candidate of B within "
           f"{TOL_XY_UM:g} um in XY and {args.tol_z:g} um in depth after "
