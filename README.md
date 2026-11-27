@@ -982,6 +982,16 @@ are a larger, A-selected population, so the round-2 labels decide.
 Without blobs (thickness <= 5 px) the cross-view reappearance of the
 darkness top 16 falls from 0.47 to 0.21 (6 um), so most of it was
 blobs.
+Two-view pilot (`./run.py crossview`, 30 events,
+`output/crossview_twoview_v26_nagara30_dz{15,30}.md`): the capture is
+found in the union of A 63 % and of B 67 % (real 27 / 20 %), in both
+40 % (13 %), at 12 um. Of the union candidates of A within 12 um of the
+capture, 71-73 % have a B candidate within 12 um / 15 um depth (81-87 %
+at 30 um), against 40-49 % (52-60 %) of the other candidates, the same
+on embedded and real views. Cross-view presence is thus a weak
+discriminant (likelihood ratio about 1.5-1.8): ranking the present
+candidates first lifts darkness at K = 64 from 7 to 17-20 % (12 um),
+not resolved on 30 events.
 Real-data recall (e07-fullscan `scripts/star_recall.py`,
 `results/fullscan_union/star_recall.txt`): the 70 eye-good stars found
 again in 166 overlapping neighbour views; at 12 um A 0.75, B' 0.61,
