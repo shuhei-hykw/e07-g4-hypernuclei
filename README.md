@@ -992,6 +992,16 @@ on embedded and real views. Cross-view presence is thus a weak
 discriminant (likelihood ratio about 1.5-1.8): ranking the present
 candidates first lifts darkness at K = 64 from 7 to 17-20 % (12 um),
 not resolved on 30 events.
+Two capture definitions are in use. unionstudy (eff.evaluate) matches
+truth vertices to candidates one to one, so a candidate near the
+capture can go to a decay vertex a few um away; candrank, crossview and
+blobana count any candidate within the tolerance, which is what a 50 um
+review crop sees. On v26 nagara: 47 % one to one, 57 % any candidate
+(real 24 %) at 12 um; all 10 differing events have another vertex
+2-11 um from the capture. The chance-subtracted ceiling of the union
+(any candidate) is +33 % at 12 um and +26 % at 6 um (two-view A: +36 /
++27 %). Per-candidate labels for learned rankers:
+`data/union_audit/simlabels.py` (output/simlabels/).
 Real-data recall (e07-fullscan `scripts/star_recall.py`,
 `results/fullscan_union/star_recall.txt`): the 70 eye-good stars found
 again in 166 overlapping neighbour views; at 12 um A 0.75, B' 0.61,
