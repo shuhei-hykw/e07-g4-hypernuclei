@@ -948,6 +948,17 @@ of a view; darkness 14 % and A tracks 31 % at K = 256, union 47 % at
 K = 1540. The v25 gain of logistic over darkness is gone (K = 16: -3 %
 [-7, +0], with or without mean_intens), i.e. it came from the too-dark
 rendering. Real crop labels (round 2) remain the arbiter of precision.
+The candidate features hardly separate the capture point within a view
+(median within-view percentile of the candidates within 12 um: A
+n_tracks_max 0.72, B' darkness 0.76). Blobs (`./run.py blobfeat`,
+`data/union_audit/blobana.py`, `output/blob/veto_v26_nagara.txt`):
+half-width of the dark component touching a candidate after a wide
+background subtraction; capture points have at most 5 px (99th
+percentile 4.8-5.0), while 82 % of the real darkness top 16 per view
+(61 % of the top 64) are thicker than 5 px, the large blobs seen in
+the round-2 crops. Vetoing thickness > 5 px removes 8 % of the real
+union at no capture loss and lifts darkness at K = 16 / 64 / 256 from
+4 / 8 / 14 % to 7 / 10 / 18 % (12 um).
 Real-data recall (e07-fullscan `scripts/star_recall.py`,
 `results/fullscan_union/star_recall.txt`): the 70 eye-good stars found
 again in 166 overlapping neighbour views; at 12 um A 0.75, B' 0.61,

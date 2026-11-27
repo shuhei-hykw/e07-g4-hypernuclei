@@ -1,0 +1,18 @@
+positives 6 um: n=35 thick q [0.  0.  2.  3.  4.3 4.8] fill q [0.  0.  1.4 2.4 3.3 5.1]
+positives 12 um: n=109 thick q [0.  0.  2.  3.6 4.5 5. ] fill q [0.  0.  1.4 2.5 3.9 6.3]
+real far: thick q [ 0.   0.   1.   2.8  4.5 22.1] fill q [0.  0.  1.  2.2 3.3 6.3]
+thick<=inf | real kept 100% | 6um emb 31% real 5% G +26% | 12um emb 57% real 24% G +33%
+thick<=8 | real kept 94% | 6um emb 31% real 5% G +26% | 12um emb 57% real 24% G +33%
+thick<=6 | real kept 93% | 6um emb 31% real 5% G +26% | 12um emb 57% real 24% G +33%
+thick<=5 | real kept 92% | 6um emb 31% real 5% G +26% | 12um emb 57% real 24% G +33%
+thick<=4 | real kept 89% | 6um emb 28% real 5% G +23% | 12um emb 54% real 24% G +30%
+thick<=3 | real kept 83% | 6um emb 26% real 5% G +21% | 12um emb 53% real 24% G +29%
+real darkness top 16/view: thick>5 82%
+   emb capture 12um in top 16: darkness 4%
+   emb capture 12um in top 16: darkness+veto 7%
+real darkness top 64/view: thick>5 61%
+   emb capture 12um in top 64: darkness 8%
+   emb capture 12um in top 64: darkness+veto 10%
+real darkness top 256/view: thick>5 32%
+   emb capture 12um in top 256: darkness 14%
+   emb capture 12um in top 256: darkness+veto 18%
