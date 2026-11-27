@@ -958,7 +958,21 @@ percentile 4.8-5.0), while 82 % of the real darkness top 16 per view
 (61 % of the top 64) are thicker than 5 px, the large blobs seen in
 the round-2 crops. Vetoing thickness > 5 px removes 8 % of the real
 union at no capture loss and lifts darkness at K = 16 / 64 / 256 from
-4 / 8 / 14 % to 7 / 10 / 18 % (12 um).
+4 / 8 / 14 % to 7 / 10 / 18 % (12 um). On the whole real scan
+(e07-fullscan `results/fullscan_union/blob.parquet`) real nuclear stars
+can have thick centres: 8 px is the smallest cut that keeps the eye-good
+stars in every top 16, so blob_thick_px > 8 px is the shared working
+blob flag, used for stratification and not as a hard cut (no capture
+loss in v26 either).
+Two-view embedding (`./run.py twoview`, `module/synth/twoview.py`,
+`data/run_twoview_pilot.sh`): one event into a real view A and its
+VX + 1 neighbour B, with the offset measured on the real images (XY by
+phase correlation, slice offset by overlap correlation; pair.json
+convention B(col, row, k + dk) = A(col + dx, row + dy, k)), the same
+signal grains and weights in both, the vertex in the overlap and in
+both stacks. It tests cross-view presence of a capture point, which the
+single-view sets cannot; a test pair gave dx -985, dy 2, dk -2 px and a
+signal correlation of 0.999 between the two views.
 Real-data recall (e07-fullscan `scripts/star_recall.py`,
 `results/fullscan_union/star_recall.txt`): the 70 eye-good stars found
 again in 166 overlapping neighbour views; at 12 um A 0.75, B' 0.61,

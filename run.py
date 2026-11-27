@@ -63,6 +63,7 @@ COMMANDS: dict[str, str] = {
   "check-range": "module.check_range",
   "replay":      "module.replay",
   "images":      "module.synth.cli",
+  "twoview":     "module.synth.twoview",
   "compare":     "module.imagestats",
   "calibrate":   "module.synth.calibrate",
   "flatfield":   "module.synth.flatfield",
