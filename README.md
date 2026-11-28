@@ -999,6 +999,15 @@ of A are present in B at 70-83 % (83-88 % at 30 um) against 40-50 %
 (52-61 %) of the others; present first lifts K = 64 from 6 to 15 % and
 K = 256 from 20 to 29-30 % (12 um, chance 0-3 %), while K = 16 stays at
 3-5 %.
+The twoview oracle with these presence columns (e07-fullscan 2425e69,
+220 views, GroupKFold by view_a) agrees: net capture at 12 um (ceiling
++44 %) at K = 16 / 64 / 256 / 1024 is darkness 1 / 6 / 19 / 38 %,
+present first (30 um, then darkness) 5 / 15 / 30 / 42 %, oracle HGB
+6 / 15 / 35 / 43 %. The learned oracle adds only 2-5 % beyond present
+first at K = 256, so present first is the default ordering for a review
+of about 256 candidates per view (75-80 % of the ceiling, about 1.5x
+darkness); a few per view stays out of reach. Only the VX+1 neighbour
+is used here; in the scan the VX-1 and VY neighbours also overlap.
 Two capture definitions are in use. unionstudy (eff.evaluate) matches
 truth vertices to candidates one to one, so a candidate near the
 capture can go to a decay vertex a few um away; candrank, crossview and
