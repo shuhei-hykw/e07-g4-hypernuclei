@@ -26,6 +26,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from scipy.spatial import cKDTree
 
 from . import candrank as cr
 from . import efficiency as eff
@@ -42,14 +43,19 @@ TOLS = (6., 12.)
 BUDGETS = (16, 64, 256, 770)
 
 
-def union(df):
-  """Every A candidate and the top UNION_TOP B' points per event."""
+def in_pool(df):
+  """Union pool mask: every A candidate, top UNION_TOP B' per event."""
   b = df["source"] == "Bprime"
   r = df[b].groupby("event")["darkness"].rank(ascending=False,
                                               method="first")
   keep = ~b
   keep[r.index] = r <= UNION_TOP
-  return df[keep].copy()
+  return keep.to_numpy()
+
+
+def union(df):
+  """Every A candidate and the top UNION_TOP B' points per event."""
+  return df[in_pool(df)].copy()
 
 
 def with_coords(df, a_csv, b_csv, dataset):
@@ -78,30 +84,46 @@ def load(name, tag, real):
   return with_coords(union(df), a, b, ds)
 
 
-def presence(da, db, pairs, size, tol_z):
-  """Per row of da: inside B (bool) and present in B (bool)."""
-  inside = np.zeros(len(da), bool)
-  present = np.zeros(len(da), bool)
-  tol_px, tol_sl = TOL_XY_UM / PIXEL_UM, tol_z / SLICE_UM
-  gb = {e: g for e, g in db.groupby("event")}
-  for e, g in da.groupby("event"):
+def other_view(df, pool, pairs, size, tol_zs, sign=1):
+  """Map each row of df into the other view of its pair (sign 1: A to
+  B, -1: B to A) and compare with that view's pool. Returns inside
+  (by EDGE_PX), the XY distance in um to the nearest pool candidate
+  (any depth; inf without one) and, per tol_z of tol_zs, present
+  (inside, and a pool candidate within TOL_XY_UM in XY and tol_z in
+  depth)."""
+  n = len(df)
+  inside, d = np.zeros(n, bool), np.full(n, np.inf)
+  present = {z: np.zeros(n, bool) for z in tol_zs}
+  col, row, sl = (df[c].to_numpy() for c in ("col", "row", "sl"))
+  gp = {e: g for e, g in pool.groupby("event")}
+  for e, idx in df.groupby("event").indices.items():
     p = pairs[e]
-    x = g["col"].to_numpy() - p["dx_px"]
-    y = g["row"].to_numpy() - p["dy_px"]
-    s = g["sl"].to_numpy() + p["dk_slices"]
+    x = col[idx] - sign * p["dx_px"]
+    y = row[idx] - sign * p["dy_px"]
+    s = sl[idx] + sign * p["dk_slices"]
     ins = ((x >= EDGE_PX) & (x < size - EDGE_PX) & (y >= EDGE_PX)
            & (y < size - EDGE_PX))
-    idx = da.index.get_indexer(g.index)
     inside[idx] = ins
-    h = gb.get(e)
+    h = gp.get(e)
     if h is None:
       continue
-    bx, by, bs = (h[c].to_numpy() for c in ("col", "row", "sl"))
-    for j in np.flatnonzero(ins):
-      d = np.hypot(bx - x[j], by - y[j])
-      present[idx[j]] = bool(((d <= tol_px)
-                              & (np.abs(bs - s[j]) <= tol_sl)).any())
-  return inside, present
+    tree = cKDTree(np.c_[h["col"], h["row"]])
+    hs = h["sl"].to_numpy()
+    xy = np.c_[x, y]
+    d[idx] = tree.query(xy)[0] * PIXEL_UM
+    near = tree.query_ball_point(xy, TOL_XY_UM / PIXEL_UM)
+    for z in tol_zs:
+      hit = [bool(len(j)) and bool((np.abs(hs[j] - sj)
+                                    <= z / SLICE_UM).any())
+             for j, sj in zip(near, s)]
+      present[z][idx] = np.array(hit, bool) & ins
+  return inside, d, present
+
+
+def presence(da, db, pairs, size, tol_z):
+  """Per row of da: inside B (bool) and present in B (bool)."""
+  inside, _, present = other_view(da, db, pairs, size, (tol_z,))
+  return inside, present[tol_z]
 
 
 def found(df, tol, events):

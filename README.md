@@ -991,7 +991,14 @@ at 30 um), against 40-49 % (52-60 %) of the other candidates, the same
 on embedded and real views. Cross-view presence is thus a weak
 discriminant (likelihood ratio about 1.5-1.8): ranking the present
 candidates first lifts darkness at K = 64 from 7 to 17-20 % (12 um),
-not resolved on 30 events.
+not resolved on 30 events. With 80 more events (`twoview_v26_nagara80`,
+110 pooled: `output/crossview_twoview_v26_nagara{80,110}_dz{15,30}.md`)
+the picture holds: on 110 events the capture is in the union of A 62 %
+and of B 66 % (real 24 / 17 %), in both 46 % (9 %); capture candidates
+of A are present in B at 70-83 % (83-88 % at 30 um) against 40-50 %
+(52-61 %) of the others; present first lifts K = 64 from 6 to 15 % and
+K = 256 from 20 to 29-30 % (12 um, chance 0-3 %), while K = 16 stays at
+3-5 %.
 Two capture definitions are in use. unionstudy (eff.evaluate) matches
 truth vertices to candidates one to one, so a candidate near the
 capture can go to a decay vertex a few um away; candrank, crossview and
@@ -1001,7 +1008,11 @@ review crop sees. On v26 nagara: 47 % one to one, 57 % any candidate
 2-11 um from the capture. The chance-subtracted ceiling of the union
 (any candidate) is +33 % at 12 um and +26 % at 6 um (two-view A: +36 /
 +27 %). Per-candidate labels for learned rankers:
-`data/union_audit/simlabels.py` (output/simlabels/).
+`data/union_audit/simlabels.py` (output/simlabels/). For the two-view
+sets it adds the crossview presence per candidate (in_pool,
+in_overlap, d_other_um, present_dz15 / 30, from the shared
+`crossview.other_view`, both directions) and the background view pair
+(view_a, view_b) for grouped cross-validation.
 An oracle trained on sim truth (e07-fullscan 59d6621) does not beat
 darkness on v26 (far AUC 0.50, no leak): the candidate features do not
 single out sim captures. The real special events (known hypernuclear
