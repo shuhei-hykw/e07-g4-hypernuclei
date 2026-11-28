@@ -1022,6 +1022,20 @@ sets it adds the crossview presence per candidate (in_pool,
 in_overlap, d_other_um, present_dz15 / 30, from the shared
 `crossview.other_view`, both directions) and the background view pair
 (view_a, view_b) for grouped cross-validation.
+Ceiling breakdown (`data/union_audit/ceiling.py`,
+`output/ceiling_v26_nagara.md`; v26 dz4 plus the two-view A and B sets,
+320 set-events on 110 truth events, any candidate within 12 um): the
+missing captures are mostly cut, not undetected. A alone finds 50 %
+(real 22 %); adding the top N B' points by darkness gives net +40 / +47
+/ +57 / +59 % at N = 770 / 2000 / 5000 / 10000. Method A has a depth
+hole: it finds 2 % of the captures in the top 10 % of the stack (real
+also 2 %, so it has almost no candidates there) against about 60 % in
+mid-stack, while B' top 5000 still finds 64 % of them. Captures whose
+longest prong is flat (dip < 30 deg) are found less (A 42 %, B' top 770
+22 %) than steep ones (> 60 deg: 61 / 62 %). Prong counts barely vary
+(the channel is fixed). Per truth event on three backgrounds: found in
+none 13 %, in all 37 %, mixed 50 % (independent: 6 / 24 / 70 %), so the
+background matters more than the topology.
 An oracle trained on sim truth (e07-fullscan 59d6621) does not beat
 darkness on v26 (far AUC 0.50, no leak): the candidate features do not
 single out sim captures. The real special events (known hypernuclear
