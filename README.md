@@ -1030,7 +1030,13 @@ missing captures are mostly cut, not undetected. A alone finds 50 %
 / +57 / +59 % at N = 770 / 2000 / 5000 / 10000. Method A has a depth
 hole: it finds 2 % of the captures in the top 10 % of the stack (real
 also 2 %, so it has almost no candidates there) against about 60 % in
-mid-stack, while B' top 5000 still finds 64 % of them. Captures whose
+mid-stack, while B' top 5000 still finds 64 % of them. That decile is
+a dense surface layer in every real view: real B' points per slice are
+about 5x the mid-stack plateau down to slice 4-6 (110 two-view A
+views), then dip below it. The sim draws the capture uniformly in the
+stack, so whether captures belong there depends on whether those
+slices are emulsion; without them (276 set-events) the net ceiling is
++43 / +50 / +56 % at N = 770 / 2000 / 5000, hardly changed. Captures whose
 longest prong is flat (dip < 30 deg) are found less (A 42 %, B' top 770
 22 %) than steep ones (> 60 deg: 61 / 62 %). Prong counts barely vary
 (the channel is fixed). Per truth event on three backgrounds: found in
