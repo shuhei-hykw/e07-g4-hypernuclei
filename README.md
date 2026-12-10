@@ -1026,7 +1026,8 @@ track 60-90 um in XY from the vertex, no track start within 40 um of
 the anchor; the capture position is in the json).
 `data/run_crops_dr.sh`: `crops_v26dr_train` (3000 samples, seed 5200);
 `data/run_crops_dr_hardneg.sh`: `crops_v26dr_hardneg` (1000 each of
-through, stop, cross, star, outside).
+through, stop, cross, star, outside; 4988 samples after three pairs
+rejected by the overlap guard).
 Real-star ranking on the owner pool (e07-fullscan b50d497,
 `recall_curve.txt`, 70 eye-good stars, 12 um): top 16 per view
 logistic 0.51, without mean_intens 0.41, darkness 0.34, n_tracks_max
