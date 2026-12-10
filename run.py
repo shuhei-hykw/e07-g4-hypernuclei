@@ -15,6 +15,8 @@ Commands:
   check-range  compare Geant4 ranges with the kinema range-energy relation
   replay       fixed kinematics of Nagara / Ibuki -> output/replay/
   images       render microscope image stacks  -> data/images/<name>/
+  twoview      one event embedded into two overlapping real views
+  crops        training crops: captures in patches of two real views
   compare      image statistics of real vs synthetic stacks
   calibrate    tune the image model to real views -> output/image_model.json
   flatfield    illumination profile of real views -> output/flatfield.npy
@@ -65,6 +67,7 @@ COMMANDS: dict[str, str] = {
   "replay":      "module.replay",
   "images":      "module.synth.cli",
   "twoview":     "module.synth.twoview",
+  "crops":       "module.synth.crops",
   "compare":     "module.imagestats",
   "calibrate":   "module.synth.calibrate",
   "flatfield":   "module.synth.flatfield",

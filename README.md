@@ -973,6 +973,21 @@ signal grains and weights in both, the vertex in the overlap and in
 both stacks. It tests cross-view presence of a capture point, which the
 single-view sets cannot; a test pair gave dx -985, dy 2, dk -2 px and a
 signal correlation of 0.999 between the two views.
+Training crops for a crop classifier (`./run.py crops`,
+`module/synth/crops.py`, `data/run_crops_train.sh`): only a 192 px x
+31-slice patch (97 um, +-15 slices) around the vertex is rendered, in
+a real view A and its VX + 1 neighbour B (same grains and pair offset
+as twoview), about 6 s and 3.5 MB per sample. Events come from a new
+training simulation, `data/sim/train_nagara.root` (1500 Nagara-channel
+events, seed 51, disjoint from eval_nagara and evalV). Backgrounds are
+pairs with both views in the training split, excluding the labelling
+list and every view used by any image dataset (1030 usable pairs); four
+events per pair at distinct places. The patch centre is jittered by up
+to 24 px and the slice window by 3 slices. Each sample stores the
+embedded and the real (background twin) patch of both views, the label
+class per pixel, the patch origins in the full views and the truth in
+patch coordinates. `crops_v26_train`: 3000 samples (each event twice)
+on 750 pairs, track weight 0.57.
 Real-star ranking on the owner pool (e07-fullscan b50d497,
 `recall_curve.txt`, 70 eye-good stars, 12 um): top 16 per view
 logistic 0.51, without mean_intens 0.41, darkness 0.34, n_tracks_max
