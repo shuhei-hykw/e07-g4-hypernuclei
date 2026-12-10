@@ -56,6 +56,13 @@ Classes stay those of the capture; the record holds the capture
 position (event frame and patch coordinates of A and B) and
 n_capture_prongs is 0.
 
+--incoming XI_FILE adds to every capture an incoming Xi- (a stopping
+Xi- of ./run.py hardneg --kind xi, total range >= XI_MIN_RANGE_UM,
+stopped and captured at rest, not decayed in flight) translated so
+that its end is the capture vertex. Only its polyline is used (its own
+capture products are dropped); its grains follow its dE/dx, it gets
+class 1 and its truth track has "incoming": true and vertex_end 0.
+
 --randomise draws the signal rendering per sample (domain
 randomisation against render-vs-real differences; the real background
 is untouched): factors on track_weight, grain_sigma_um, defocus_slope,
@@ -81,7 +88,7 @@ from . import calibrate
 from . import cli
 from . import render
 from . import twoview
-from .event import EventFile
+from .event import INCOMING_PROCESS, EventFile
 
 CROP_DIR = config.IMAGE_DIR.parent / "crops"
 PATCH_PX = 192          # 97 um at 0.507 um/px
@@ -98,6 +105,8 @@ DEFOCUS_POWER = (1.4, 2.0)    # real depth FWHM ~20 % above v19 / v20
 GRAIN_SPREAD = (0.25, 0.5)
 IMAGE_BLUR_FACTOR = (0.6, 1.6)
 MIN_TRANSMISSION_FACTOR = (0.5, 2.0)
+XI_MIN_RANGE_UM = 300.
+XI_DECAY_PROCESS = "Decay"
 ANCHOR_END_UM = 300.
 CLEAN_RADIUS_UM = 120.
 CLEAN_RANGE_UM = 2.
@@ -287,6 +296,43 @@ def outside_event(ev, devz, rng):
   return None
 
 
+_INCOMING = {}
+
+
+def incoming_tracks(path):
+  """Stopping Xi- primaries of a hardneg --kind xi file."""
+  if path not in _INCOMING:
+    ef = _events(path)
+    out = []
+    for i in range(len(ef)):
+      ev = ef.event(i)
+      for t in ev.tracks:
+        if t.parent != 0 or t.range_um < XI_MIN_RANGE_UM \
+            or len(t.points) < 2:
+          continue
+        if any(d.parent == t.id and d.process == XI_DECAY_PROCESS
+               for d in ev.tracks):
+          continue
+        out.append(t)
+    if not out:
+      raise SystemExit(f"{path}: no stopping Xi- tracks")
+    _INCOMING[path] = out
+  return _INCOMING[path]
+
+
+def with_incoming(ev, path, rng):
+  """Capture event plus an incoming Xi- ending at the vertex."""
+  lib = incoming_tracks(path)
+  t = lib[int(rng.integers(len(lib)))]
+  shift = np.asarray(ev.vertex) - t.points[-1]
+  inc = replace(t, id=max(x.id for x in ev.tracks) + 1, parent=-1,
+                process=INCOMING_PROCESS, points=t.points + shift)
+  out = replace(ev, tracks=ev.tracks + [inc])
+  out.incoming = dict(id=inc.id, range_um=round(t.range_um, 2),
+                      ke_mev=round(t.ke, 4))
+  return out
+
+
 def randomised(optics, emulsion, background, rng):
   """Randomised signal rendering and the record of the draws."""
   def factor(lo_hi):
@@ -348,6 +394,8 @@ def render_sample(s, ev, pair, args, optics, emulsion, background, rng,
   va = render.View(cx, cy, base.czdev, devz, o)
   vb = render.View(cx + dx * o.pixel_um, cy + dy * o.pixel_um,
                    base.czdev - dk * o.dz_um, devz, o)
+  if args.incoming:
+    ev = with_incoming(ev, args.incoming, rng)
   grains = twoview.signal_grains(ev, devz, emulsion, rng)
   if args.negative:
     grains[1][grains[1] != render.LABEL_JUNK] = render.LABEL_OTHER
@@ -374,11 +422,17 @@ def render_sample(s, ev, pair, args, optics, emulsion, background, rng,
     out.update({f"emb_{tag}": emb, f"real_{tag}": bg, f"cls_{tag}": lab})
     meta[f"origin_{tag}"] = [oc, orow, ok]
     meta[f"truth_{tag}"] = cli.truth_record(ev, pv, counts)
+    if args.incoming:
+      for t in meta[f"truth_{tag}"]["tracks"]:
+        if t["id"] == ev.incoming["id"]:
+          t.update(incoming=True, vertex_end=0)
     if args.outside:
       c = pv.to_view(ev.capture[None, :])[0]
       ev.negative[f"capture_{tag}"] = [round(float(x), 2) for x in c]
   if dr:
     meta["randomisation"] = dr
+  if args.incoming:
+    meta["incoming"] = dict(ev.incoming, file=str(args.incoming))
   if args.negative or args.outside:
     meta["negative"] = ev.negative
     for tag in ("a", "b"):
@@ -491,6 +545,8 @@ def main():
                       help="hard negatives from ./run.py hardneg files")
   parser.add_argument("--outside", action="store_true",
                       help="captures re-anchored outside the window")
+  parser.add_argument("--incoming", metavar="XI_FILE",
+                      help="add an incoming Xi- from this hardneg xi file")
   parser.add_argument("--randomise", action="store_true",
                       help="per-sample signal rendering randomisation")
   args = parser.parse_args()

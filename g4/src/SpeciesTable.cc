@@ -12,6 +12,7 @@
 #include "G4PionZero.hh"
 #include "G4Proton.hh"
 #include "G4SystemOfUnits.hh"
+#include "G4XiMinus.hh"
 
 namespace {
 
@@ -70,6 +71,9 @@ SpeciesTable::SpeciesTable()
                      G4PionMinus::Definition()->GetPDGMass() / MeV};
   fSpecies["pi0"] = {"pi0", 0, 0, 0,
                      G4PionZero::Definition()->GetPDGMass() / MeV};
+  // Incoming Xi- of the gun mode (a stopping track before the capture)
+  fSpecies["Xi-"] = {"Xi-", 1, -1, 0,
+                     G4XiMinus::Definition()->GetPDGMass() / MeV};
 }
 
 void SpeciesTable::LoadSpecies(const std::string& path)
@@ -177,6 +181,7 @@ G4ParticleDefinition* SpeciesTable::Definition(const SpeciesInfo& s)
     return G4PionZero::Definition();
   }
   if (s.a == 1) {
+    if (s.z == -1) return G4XiMinus::Definition();
     if (s.nLambda == 1) return G4Lambda::Definition();
     if (s.z == 1) return G4Proton::Definition();
     return G4Neutron::Definition();

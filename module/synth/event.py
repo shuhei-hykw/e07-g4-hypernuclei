@@ -6,6 +6,8 @@ import numpy as np
 import ROOT
 
 DECAY_PROCESS = "HypernucleusDecay"
+# Incoming Xi- added to a capture event (./run.py crops --incoming)
+INCOMING_PROCESS = "incoming"
 
 
 @dataclass
@@ -24,8 +26,9 @@ class Track:
 
   @property
   def origin(self):
-    """capture, decay or other (pi- capture, recoils, ...)."""
-    if self.parent == 0:
+    """capture, decay or other (pi- capture, recoils, ...); the incoming
+    Xi- counts as capture."""
+    if self.parent == 0 or self.process == INCOMING_PROCESS:
       return "capture"
     if self.process == DECAY_PROCESS:
       return "decay"

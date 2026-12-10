@@ -1028,6 +1028,21 @@ the anchor; the capture position is in the json).
 `data/run_crops_dr_hardneg.sh`: `crops_v26dr_hardneg` (1000 each of
 through, stop, cross, star, outside; 4988 samples after three pairs
 rejected by the overlap guard).
+Classifier v6 (DR captures + all DR negatives, e07-fullscan 4792b78)
+ranked real stars below chance. The simulated captures had no incoming
+Xi- (emulsim starts at the capture at rest), while every pi- star
+negative has its incoming pi-, so "a star with an incoming stopping
+track" marked negatives, which real stars and the specials all have.
+The gun now knows Xi- (`g4/src/SpeciesTable.cc`, G4XiMinus), and
+`./run.py hardneg --kind xi` (`xi_incoming`, 2000 events, seed 67)
+shoots Xi- with a polar angle to the beam axis (+z) uniform in cos up
+to 40 deg and a log-uniform residual range of 300-3000 um; 1567 stop
+and are captured at rest with a total range >= 300 um (median 865
+um). `./run.py crops --incoming data/sim/xi_incoming.root` adds one of
+them to each capture, translated so that it ends at the vertex (its own
+capture products dropped; grains follow its dE/dx, class 1, truth
+track `incoming`). `data/run_crops_dr2.sh`: `crops_v26dr2_train` (3000
+samples, seed 5300, randomised as `crops_v26dr_train`).
 Real-star ranking on the owner pool (e07-fullscan b50d497,
 `recall_curve.txt`, 70 eye-good stars, 12 um): top 16 per view
 logistic 0.51, without mean_intens 0.41, darkness 0.34, n_tracks_max

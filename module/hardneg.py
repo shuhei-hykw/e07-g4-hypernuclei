@@ -4,6 +4,7 @@
   ./run.py hardneg --kind stop --name hardneg_stop --events 1300
   ./run.py hardneg --kind cross --name hardneg_cross --events 1100
   ./run.py hardneg --kind star --name hardneg_star --events 1500
+  ./run.py hardneg --kind xi --name xi_incoming --events 2000
 
 No Xi- capture. The reference point (the gun
 "center", stored as the event vertex) lies in a random thick emulsion
@@ -23,6 +24,11 @@ layer, at least LAYER_MARGIN_UM from its surfaces.
   star     pi- stopping as in "stop" (the pi- range-energy relation);
            its nuclear capture at rest makes a star with the pi- as
            one prong
+  xi       not a negative: stopping Xi- tracks for the incoming track
+           of the capture crops (./run.py crops --incoming); polar
+           angle to the beam axis (+z, the sheet normal) uniform in cos
+           up to XI_MAX_POLAR_DEG, residual range log-uniform in
+           XI_RANGE_UM, end aimed at the reference point
 
 The dip is drawn from the mixture of ./run.py singletrack. The emulsim
 file is data/sim/<name>.root; ./run.py crops --negative centres the
@@ -55,6 +61,10 @@ CROSS_DZ_UM = 30.
 CROSS_MIN_UM = 10.
 MAX_TRIES = 1000
 STAR = "pi-"
+XI = "Xi-"
+XI_MASS_MEV = 1321.71
+XI_MAX_POLAR_DEG = 40.
+XI_RANGE_UM = (300., 3000.)
 LAYER_MARGIN_UM = 20.
 RANGE_TABLES = ("single_eval_tracks.csv", "single_tune_tracks.csv")
 PROTON = "p"
@@ -86,9 +96,12 @@ def stop_ke(species, range_um, table):
   if species in table:
     lr, lk = table[species]
     return float(np.exp(np.interp(np.log(range_um), lr, lk)))
-  ratio = singletrack.species_mass(species) \
-    / singletrack.species_mass(PROTON)
+  ratio = mass(species) / mass(PROTON)
   return ratio * stop_ke(PROTON, range_um / ratio, table)
+
+
+def mass(name):
+  return XI_MASS_MEV if name == XI else singletrack.species_mass(name)
 
 
 def unit(dip, phi):
@@ -127,11 +140,17 @@ def through_track(target, rng):
   return name, target - BACK_UM * d, p * d, BACK_UM
 
 
-def stop_track(name, center, table, rng):
+def xi_direction(rng):
+  """Polar angle to +z uniform in cos up to XI_MAX_POLAR_DEG."""
+  c = rng.uniform(np.cos(np.radians(XI_MAX_POLAR_DEG)), 1.)
+  return unit(np.arcsin(c), rng.uniform(0., 2. * np.pi))
+
+
+def stop_track(name, center, table, rng, d=None, ranges=STOP_RANGE_UM):
   """A track of `name` expected to end within STOP_MAX_UM of center."""
-  d = random_direction(rng)
-  length = float(np.exp(rng.uniform(*np.log(STOP_RANGE_UM))))
-  m = singletrack.species_mass(name)
+  d = random_direction(rng) if d is None else d
+  length = float(np.exp(rng.uniform(*np.log(ranges))))
+  m = mass(name)
   ke = stop_ke(name, length, table)
   p = float(np.sqrt(ke * (ke + 2. * m)))
   r = STOP_MAX_UM * np.cbrt(rng.random())
@@ -157,7 +176,7 @@ def cross_tracks(center, rng):
 
 def make_gun(kind, n_events, rng):
   layers = singletrack.thick_layers()
-  table = range_table() if kind in ("stop", "star") else None
+  table = range_table() if kind in ("stop", "star", "xi") else None
   rows, meta = [], []
   for ev in range(n_events):
     l = layers[int(rng.integers(len(layers)))]
@@ -172,6 +191,9 @@ def make_gun(kind, n_events, rng):
       tracks = [through_track(target, rng)]
     elif kind == "cross":
       tracks, sep = cross_tracks(center, rng)
+    elif kind == "xi":
+      tracks = [stop_track(XI, center, table, rng, xi_direction(rng),
+                           XI_RANGE_UM)]
     else:
       name = STAR if kind == "star" else \
         str(rng.choice(list(STOP), p=list(STOP.values())))
@@ -189,8 +211,8 @@ def make_gun(kind, n_events, rng):
 def main():
   parser = argparse.ArgumentParser(
     description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-  parser.add_argument("--kind", choices=("through", "stop", "cross", "star"),
-                      required=True)
+  parser.add_argument("--kind", required=True,
+                      choices=("through", "stop", "cross", "star", "xi"))
   parser.add_argument("--name", required=True)
   parser.add_argument("--events", type=int, required=True)
   parser.add_argument("--seed", type=int, default=1)
