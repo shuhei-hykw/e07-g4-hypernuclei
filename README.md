@@ -1042,7 +1042,8 @@ um). `./run.py crops --incoming data/sim/xi_incoming.root` adds one of
 them to each capture, translated so that it ends at the vertex (its own
 capture products dropped; grains follow its dE/dx, class 1, truth
 track `incoming`). `data/run_crops_dr2.sh`: `crops_v26dr2_train` (3000
-samples, seed 5300, randomised as `crops_v26dr_train`).
+samples, seed 5300, randomised as `crops_v26dr_train`; 2996 written,
+one pair rejected, all with an incoming Xi-; 11 GB).
 Real-star ranking on the owner pool (e07-fullscan b50d497,
 `recall_curve.txt`, 70 eye-good stars, 12 um): top 16 per view
 logistic 0.51, without mean_intens 0.41, darkness 0.34, n_tracks_max
