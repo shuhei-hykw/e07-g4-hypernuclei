@@ -986,8 +986,26 @@ events per pair at distinct places. The patch centre is jittered by up
 to 24 px and the slice window by 3 slices. Each sample stores the
 embedded and the real (background twin) patch of both views, the label
 class per pixel, the patch origins in the full views and the truth in
-patch coordinates. `crops_v26_train`: 3000 samples (each event twice)
-on 750 pairs, track weight 0.57.
+patch coordinates. `crops_v26_train`: 2996 samples (each event twice)
+on 749 pairs (one pair rejected by the overlap guard), track weight
+0.57.
+Hard negatives (`./run.py hardneg`, `module/hardneg.py`, `./run.py
+crops --negative`, `data/run_crops_hardneg.sh`) keep a classifier from
+taking any rendered track as a capture: gun events with one primary
+and no capture. `hardneg_through` (1200 events, seed 63): p (300-1500
+MeV/c) or pi+- (100-1000 MeV/c) passing within 10 um of a reference
+point in a thick emulsion layer, started 150 um before it.
+`hardneg_stop` (1400 events, seed 64): p, d, t or 4He (50/15/10/25%)
+with a log-uniform residual range of 30-1500 um aimed to end near the
+reference point (kinetic energy from the range-energy relation of the
+single-track simulations, hydrogen isotopes scaled from the proton).
+The patch anchor is the actual end of a stopping primary, else the
+reference point; events with a charged non-electron secondary (star,
+kink) starting within 120 um of the anchor are skipped (1199 / 1200
+and 1398 / 1400 clean). All track pixels get class 3 and the json
+has a `negative` record (kind, species, energy, range, anchor).
+`crops_v26_hardneg`: samples 0-999 through, 1000-1999 stop, same
+backgrounds and exclusions as `crops_v26_train`.
 Real-star ranking on the owner pool (e07-fullscan b50d497,
 `recall_curve.txt`, 70 eye-good stars, 12 um): top 16 per view
 logistic 0.51, without mean_intens 0.41, darkness 0.34, n_tracks_max

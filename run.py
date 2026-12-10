@@ -35,6 +35,7 @@ Commands:
   mipdensity   in-plane MIP grain density from flat tracks
   layerdepth   physical step from the emulsion layer extent
   singletrack  isolated single tracks for the point-cloud evaluation
+  hardneg      single through / stopping tracks for hard-negative crops
   efficiency   vertex-finding efficiency of candidates vs truth
   report       efficiency table over datasets and methods
   zbias        depth bias of candidate z_best vs truth
@@ -84,6 +85,7 @@ COMMANDS: dict[str, str] = {
   "crossview":   "module.crossview",
   "mipdensity":  "module.mipdensity",
   "singletrack": "module.singletrack",
+  "hardneg":     "module.hardneg",
   "layerdepth":  "module.layerdepth",
   "specialsrank": "module.specials_rank",
   "specialsveto": "module.specials_veto",

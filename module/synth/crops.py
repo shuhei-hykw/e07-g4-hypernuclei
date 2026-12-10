@@ -31,6 +31,17 @@ Output data/crops/NAME/:
               coordinates) of A and of B, seed and event
   index.csv   one row per sample: sample, event, view_a, view_b, vertex
               in the patch of A (col, row, slice), n_capture_prongs
+
+--negative renders hard negatives from ./run.py hardneg files (one
+primary, no capture) in the same format. The anchor replacing the
+vertex is the actual end of a primary stopping within ANCHOR_END_UM of
+the reference point ("stop"), else the reference point ("through",
+closest approach); events are skipped when the anchor is outside the
+emulsion, a through primary ends within CLEAN_RADIUS_UM of it, or a
+charged secondary other than an electron (nuclear interaction, decay)
+longer than CLEAN_RANGE_UM starts within CLEAN_RADIUS_UM of it. All
+grains get class 3 (other), vertex 0 has type "stop" or "through", the
+json has a "negative" record and n_capture_prongs is 0.
 """
 
 import argparse
@@ -59,6 +70,10 @@ JITTER_PX = 24          # patch centre off the vertex, ~12 um
 JITTER_SLICES = 3
 PER_PAIR = 4
 MAX_TRIES = 200
+ANCHOR_END_UM = 300.
+CLEAN_RADIUS_UM = 120.
+CLEAN_RANGE_UM = 2.
+ELECTRONS = ("e-", "e+")
 INDEX_COLUMNS = ["sample", "event", "view_a", "view_b", "col", "row",
                  "slice", "n_capture_prongs"]
 
@@ -153,6 +168,31 @@ def corner(rng, col, row, n):
           int(np.clip(r0, 0, n - PATCH_PX)))
 
 
+def negative_event(ev, devz):
+  """(event with the anchor as vertex, record) or None if unclean."""
+  prim = [t for t in ev.tracks if t.parent == 0]
+  if len(prim) != 1 or len(prim[0].points) < 2:
+    return None
+  pr = prim[0]
+  end = pr.points[-1]
+  stop = (not pr.escaped
+          and np.linalg.norm(end - ev.vertex) < ANCHOR_END_UM)
+  anchor = end if stop else ev.vertex
+  if not devz.in_emulsion(np.array([anchor[2]]))[0]:
+    return None
+  if not stop and np.linalg.norm(end - anchor) < CLEAN_RADIUS_UM:
+    return None
+  for t in ev.tracks:
+    if (t.id != pr.id and t.charge and t.name not in ELECTRONS
+        and t.range_um > CLEAN_RANGE_UM and len(t.points)
+        and np.linalg.norm(t.points[0] - anchor) < CLEAN_RADIUS_UM):
+      return None
+  rec = dict(kind="stop" if stop else "through", species=pr.name,
+             ke_mev=round(pr.ke, 4), range_um=round(pr.range_um, 2),
+             anchor_um=[round(float(c), 3) for c in anchor])
+  return replace(ev, vertex=np.asarray(anchor, dtype=float)), rec
+
+
 def render_sample(s, ev, pair, args, optics, emulsion, background, rng,
                   taken):
   ja, jb, sa, sb, dx, dy, dk, cxy = pair
@@ -181,6 +221,8 @@ def render_sample(s, ev, pair, args, optics, emulsion, background, rng,
   vb = render.View(cx + dx * o.pixel_um, cy + dy * o.pixel_um,
                    base.czdev - dk * o.dz_um, devz, o)
   grains = twoview.signal_grains(ev, devz, emulsion, rng)
+  if args.negative:
+    grains[1][grains[1] != render.LABEL_JUNK] = render.LABEL_OTHER
   c0, r0 = corner(rng, col, row, n)
   k0 = window(rng, k, o.n_slices)
   out, meta = {}, dict(
@@ -204,12 +246,18 @@ def render_sample(s, ev, pair, args, optics, emulsion, background, rng,
     out.update({f"emb_{tag}": emb, f"real_{tag}": bg, f"cls_{tag}": lab})
     meta[f"origin_{tag}"] = [oc, orow, ok]
     meta[f"truth_{tag}"] = cli.truth_record(ev, pv, counts)
+  if args.negative:
+    meta["negative"] = ev.negative
+    for tag in ("a", "b"):
+      meta[f"truth_{tag}"]["vertices"][0].update(
+        type=ev.negative["kind"], parent=ev.negative["species"])
   d = CROP_DIR / args.name
   np.savez_compressed(d / f"s{s:05d}.npz", **out)
   (d / f"s{s:05d}.json").write_text(json.dumps(meta))
   vtx = meta["truth_a"]["vertices"][0]
-  prongs = sum(1 for t in meta["truth_a"]["tracks"]
-               if t["vertex_start"] == vtx["index"] and t["charge"])
+  prongs = 0 if args.negative else sum(
+    1 for t in meta["truth_a"]["tracks"]
+    if t["vertex_start"] == vtx["index"] and t["charge"])
   return [s, ev.index, Path(ja).name, Path(jb).name, round(vtx["col"], 2),
           round(vtx["row"], 2), round(vtx["slice"], 3), prongs]
 
@@ -229,7 +277,10 @@ def render_pair_task(p, pair_files, samples, args, optics, emulsion,
   pair = (ja, jb, sa, sb, dx, dy, dk, cxy)
   rows, taken = [], []
   for s in samples:
-    ev = ev_file.event(s % len(ev_file))
+    if args.negative:
+      ev = _negatives(args)[s % len(_negatives(args))]
+    else:
+      ev = ev_file.event(s % len(ev_file))
     row = render_sample(s, ev, pair, args, optics, emulsion, background,
                         rng, taken)
     if row:
@@ -244,6 +295,28 @@ def _events(path):
   if path not in _EVENT_FILE:
     _EVENT_FILE[path] = EventFile(path)
   return _EVENT_FILE[path]
+
+
+_NEGATIVES = {}
+
+
+def _negatives(args):
+  """Clean hard-negative events of args.root_file, with their record
+  as attribute `negative`."""
+  if args.root_file not in _NEGATIVES:
+    ef = _events(args.root_file)
+    devz = render.DevelopedZ(ef.layers, render.Optics().shrink)
+    out = []
+    for i in range(len(ef)):
+      r = negative_event(ef.event(i), devz)
+      if r:
+        ev, rec = r
+        ev.negative = rec
+        out.append(ev)
+    if not out:
+      raise SystemExit(f"{args.root_file}: no clean negative events")
+    _NEGATIVES[args.root_file] = out
+  return _NEGATIVES[args.root_file]
 
 
 def _work(task):
@@ -272,6 +345,8 @@ def main():
                       help="file of view-name prefixes (repeatable)")
   parser.add_argument("--per-pair", type=int, default=PER_PAIR)
   parser.add_argument("-j", "--jobs", type=int, default=1)
+  parser.add_argument("--negative", action="store_true",
+                      help="hard negatives from ./run.py hardneg files")
   args = parser.parse_args()
 
   optics, emulsion, background = calibrate.apply_values(
