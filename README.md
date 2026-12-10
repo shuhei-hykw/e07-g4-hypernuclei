@@ -1005,7 +1005,28 @@ kink) starting within 120 um of the anchor are skipped (1199 / 1200
 and 1398 / 1400 clean). All track pixels get class 3 and the json
 has a `negative` record (kind, species, energy, range, anchor).
 `crops_v26_hardneg`: samples 0-999 through, 1000-1999 stop, same
-backgrounds and exclusions as `crops_v26_train`.
+backgrounds and exclusions as `crops_v26_train`. Samples 1760 and 1863
+are empty (a stop-file primary that never reached the reference point;
+a later pass-distance check, PASS_MAX_UM 40 um, now skips such events).
+The first crop classifier (e07-fullscan 4e53738) reached net 0.24-0.25
+at K = 1 on the sim eval but gave no gain on the real specials, so the
+rendered content must not tell captures apart by "several rendered
+tracks" alone and the signal appearance is randomised:
+`./run.py crops --randomise` draws per sample (into the json) factors
+on track weight (0.6-1.6), grain sigma (0.8-1.3), defocus slope
+(0.85-1.3), image blur (0.6-1.6) and minimum transmission (0.5-2),
+defocus power 1.4-2.0 (the real depth FWHM is ~20 % wider than v20)
+and grain spread 0.25-0.5; the real background is untouched. More
+negative kinds: `hardneg --kind cross` (2-3 through tracks crossing
+within 5 um in XY at depths within +-30 um, every pair of lines >= 10
+um apart in 3D; 1100 / 1100 clean) and `--kind star` (stopping pi-
+whose capture at rest gives >= 1 charged prong; 1194 / 1800), and
+`crops --outside` (Nagara captures anchored on a capture or decay
+track 60-90 um in XY from the vertex, no track start within 40 um of
+the anchor; the capture position is in the json).
+`data/run_crops_dr.sh`: `crops_v26dr_train` (3000 samples, seed 5200);
+`data/run_crops_dr_hardneg.sh`: `crops_v26dr_hardneg` (1000 each of
+through, stop, cross, star, outside).
 Real-star ranking on the owner pool (e07-fullscan b50d497,
 `recall_curve.txt`, 70 eye-good stars, 12 um): top 16 per view
 logistic 0.51, without mean_intens 0.41, darkness 0.34, n_tracks_max

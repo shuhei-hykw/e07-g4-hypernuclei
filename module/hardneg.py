@@ -1,9 +1,11 @@
-"""Single-track events for hard-negative training crops.
+"""Gun events for hard-negative training crops.
 
   ./run.py hardneg --kind through --name hardneg_through --events 1100
   ./run.py hardneg --kind stop --name hardneg_stop --events 1300
+  ./run.py hardneg --kind cross --name hardneg_cross --events 1100
+  ./run.py hardneg --kind star --name hardneg_star --events 1500
 
-One primary per event and no capture. The reference point (the gun
+No Xi- capture. The reference point (the gun
 "center", stored as the event vertex) lies in a random thick emulsion
 layer, at least LAYER_MARGIN_UM from its surfaces.
 
@@ -14,11 +16,19 @@ layer, at least LAYER_MARGIN_UM from its surfaces.
            the reference point; the residual range is log-uniform in
            STOP_RANGE_UM and the kinetic energy follows from the
            range-energy relation of the single-track simulations
+  cross    CROSS_TRACKS through tracks (as "through") whose lines pass
+           within CROSS_XY_UM of the reference point in XY but at
+           depths within +-CROSS_DZ_UM, every pair of lines at least
+           CROSS_MIN_UM apart in 3D: crossing in projection, no vertex
+  star     pi- stopping as in "stop" (the pi- range-energy relation);
+           its nuclear capture at rest makes a star with the pi- as
+           one prong
 
 The dip is drawn from the mixture of ./run.py singletrack. The emulsim
 file is data/sim/<name>.root; ./run.py crops --negative centres the
-crops on the closest approach (through) or the actual end (stop) and
-skips events with a nuclear interaction near it.
+crops on the reference point (through, cross) or the actual end of the
+primary (stop, star) and skips events with an unwanted interaction
+near it.
 """
 
 import argparse
@@ -39,6 +49,12 @@ BACK_UM = 150.
 STOP = {"p": 0.5, "d": 0.15, "t": 0.1, "4He": 0.25}  # species fractions
 STOP_MAX_UM = 10.
 STOP_RANGE_UM = (30., 1500.)
+CROSS_TRACKS = (2, 3)
+CROSS_XY_UM = 5.
+CROSS_DZ_UM = 30.
+CROSS_MIN_UM = 10.
+MAX_TRIES = 1000
+STAR = "pi-"
 LAYER_MARGIN_UM = 20.
 RANGE_TABLES = ("single_eval_tracks.csv", "single_tune_tracks.csv")
 PROTON = "p"
@@ -90,9 +106,58 @@ def perpendicular_offset(d, r_max, rng):
   return r * (np.cos(t) * a + np.sin(t) * b)
 
 
+def line_distance(p1, d1, p2, d2):
+  n = np.cross(d1, d2)
+  nn = np.linalg.norm(n)
+  if nn < 1e-9:
+    return float(np.linalg.norm(np.cross(p2 - p1, d1)))
+  return float(abs(np.dot(p2 - p1, n)) / nn)
+
+
+def random_direction(rng):
+  return unit(np.radians(singletrack.sample_dip(rng)),
+              rng.uniform(0., 2. * np.pi))
+
+
+def through_track(target, rng):
+  """(species, start, momentum vector) of a track through `target`."""
+  d = random_direction(rng)
+  name = str(rng.choice(list(THROUGH)))
+  p = float(np.exp(rng.uniform(*np.log(THROUGH[name]))))
+  return name, target - BACK_UM * d, p * d, BACK_UM
+
+
+def stop_track(name, center, table, rng):
+  """A track of `name` expected to end within STOP_MAX_UM of center."""
+  d = random_direction(rng)
+  length = float(np.exp(rng.uniform(*np.log(STOP_RANGE_UM))))
+  m = singletrack.species_mass(name)
+  ke = stop_ke(name, length, table)
+  p = float(np.sqrt(ke * (ke + 2. * m)))
+  r = STOP_MAX_UM * np.cbrt(rng.random())
+  target = center + r * unit(np.arcsin(rng.uniform(-1., 1.)),
+                             rng.uniform(0., 2. * np.pi))
+  return name, target - length * d, p * d, length
+
+
+def cross_tracks(center, rng):
+  n = int(rng.integers(CROSS_TRACKS[0], CROSS_TRACKS[1] + 1))
+  for _ in range(MAX_TRIES):
+    targets = [center + np.array([*rng.uniform(-1., 1., 2) * CROSS_XY_UM,
+                                  rng.uniform(-CROSS_DZ_UM, CROSS_DZ_UM)])
+               for _ in range(n)]
+    tracks = [through_track(t, rng) for t in targets]
+    dist = [line_distance(targets[a], tracks[a][2], targets[b],
+                          tracks[b][2])
+            for a in range(n) for b in range(a + 1, n)]
+    if min(dist) >= CROSS_MIN_UM:
+      return tracks, min(dist)
+  raise RuntimeError("no crossing configuration found")
+
+
 def make_gun(kind, n_events, rng):
   layers = singletrack.thick_layers()
-  table = range_table() if kind == "stop" else None
+  table = range_table() if kind in ("stop", "star") else None
   rows, meta = [], []
   for ev in range(n_events):
     l = layers[int(rng.integers(len(layers)))]
@@ -100,33 +165,31 @@ def make_gun(kind, n_events, rng):
                        rng.uniform(l.zmin + LAYER_MARGIN_UM,
                                    l.zmax - LAYER_MARGIN_UM)])
     rows.append([ev, "center", *center, 0., 0., 0.])
-    d = unit(np.radians(singletrack.sample_dip(rng)),
-             rng.uniform(0., 2. * np.pi))
+    sep = None
     if kind == "through":
-      name = str(rng.choice(list(THROUGH)))
-      p = float(np.exp(rng.uniform(*np.log(THROUGH[name]))))
-      length = BACK_UM
-      target = center + perpendicular_offset(d, THROUGH_MAX_UM, rng)
+      target = center + perpendicular_offset(random_direction(rng),
+                                             THROUGH_MAX_UM, rng)
+      tracks = [through_track(target, rng)]
+    elif kind == "cross":
+      tracks, sep = cross_tracks(center, rng)
     else:
-      name = str(rng.choice(list(STOP), p=list(STOP.values())))
-      length = float(np.exp(rng.uniform(*np.log(STOP_RANGE_UM))))
-      m = singletrack.species_mass(name)
-      ke = stop_ke(name, length, table)
-      p = float(np.sqrt(ke * (ke + 2. * m)))
-      r = STOP_MAX_UM * np.cbrt(rng.random())
-      target = center + r * unit(np.arcsin(rng.uniform(-1., 1.)),
-                                 rng.uniform(0., 2. * np.pi))
-    start = target - length * d
-    rows.append([ev, name, *start, *(p * d)])
-    meta.append({"event": ev, "kind": kind, "species": name,
-                 "p_mev": round(p, 3), "length_um": round(length, 2)})
+      name = STAR if kind == "star" else \
+        str(rng.choice(list(STOP), p=list(STOP.values())))
+      tracks = [stop_track(name, center, table, rng)]
+    for name, start, pv, length in tracks:
+      rows.append([ev, name, *start, *pv])
+      meta.append({"event": ev, "kind": kind, "species": name,
+                   "p_mev": round(float(np.linalg.norm(pv)), 3),
+                   "length_um": round(length, 2),
+                   "min_line_distance_um":
+                     "" if sep is None else round(sep, 2)})
   return rows, meta
 
 
 def main():
   parser = argparse.ArgumentParser(
     description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-  parser.add_argument("--kind", choices=("through", "stop"),
+  parser.add_argument("--kind", choices=("through", "stop", "cross", "star"),
                       required=True)
   parser.add_argument("--name", required=True)
   parser.add_argument("--events", type=int, required=True)

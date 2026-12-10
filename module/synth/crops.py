@@ -37,11 +37,31 @@ primary, no capture) in the same format. The anchor replacing the
 vertex is the actual end of a primary stopping within ANCHOR_END_UM of
 the reference point ("stop"), else the reference point ("through",
 closest approach); events are skipped when the anchor is outside the
-emulsion, a through primary ends within CLEAN_RADIUS_UM of it, or a
+emulsion, a through primary ends within CLEAN_RADIUS_UM of it or does
+not pass within PASS_MAX_UM of it, or a
 charged secondary other than an electron (nuclear interaction, decay)
 longer than CLEAN_RANGE_UM starts within CLEAN_RADIUS_UM of it. All
 grains get class 3 (other), vertex 0 has type "stop" or "through", the
-json has a "negative" record and n_capture_prongs is 0.
+json has a "negative" record and n_capture_prongs is 0. Kinds: "through"
+and "stop" (one primary), "cross" (several primaries, anchor at the
+reference point, none ending near it), "star" (a stopping pi- with at
+least STAR_MIN_PRONGS charged prongs from its capture and nothing else
+near it).
+
+--outside re-anchors capture events (Nagara files) on a charged track
+(capture or decay product) OUTSIDE_UM in XY from the vertex, with no
+track start within OUTSIDE_CLEAR_UM in XY of the anchor (kind
+"outside"): tracks enter the window, the vertex lies beyond it.
+Classes stay those of the capture; the record holds the capture
+position (event frame and patch coordinates of A and B) and
+n_capture_prongs is 0.
+
+--randomise draws the signal rendering per sample (domain
+randomisation against render-vs-real differences; the real background
+is untouched): factors on track_weight, grain_sigma_um, defocus_slope,
+image_blur_px and min_transmission (log-uniform in the *_FACTOR
+ranges), defocus_power and grain_spread uniform in their ranges. The
+draws go into the json ("randomisation").
 """
 
 import argparse
@@ -70,10 +90,25 @@ JITTER_PX = 24          # patch centre off the vertex, ~12 um
 JITTER_SLICES = 3
 PER_PAIR = 4
 MAX_TRIES = 200
+# Domain randomisation of the signal rendering (--randomise)
+TRACK_WEIGHT_FACTOR = (0.6, 1.6)
+GRAIN_SIGMA_FACTOR = (0.8, 1.3)
+DEFOCUS_SLOPE_FACTOR = (0.85, 1.3)
+DEFOCUS_POWER = (1.4, 2.0)    # real depth FWHM ~20 % above v19 / v20
+GRAIN_SPREAD = (0.25, 0.5)
+IMAGE_BLUR_FACTOR = (0.6, 1.6)
+MIN_TRANSMISSION_FACTOR = (0.5, 2.0)
 ANCHOR_END_UM = 300.
 CLEAN_RADIUS_UM = 120.
 CLEAN_RANGE_UM = 2.
 ELECTRONS = ("e-", "e+")
+STAR_PRIMARY = "pi-"
+STAR_VERTEX_UM = 1.
+STAR_MIN_PRONGS = 1
+OUTSIDE_UM = (60., 90.)
+PASS_MAX_UM = 40.         # through / cross primaries near the anchor
+OUTSIDE_CLEAR_UM = 40.
+OUTSIDE_EVENT_TRIES = 20
 INDEX_COLUMNS = ["sample", "event", "view_a", "view_b", "col", "row",
                  "slice", "n_capture_prongs"]
 
@@ -168,34 +203,127 @@ def corner(rng, col, row, n):
           int(np.clip(r0, 0, n - PATCH_PX)))
 
 
+def polyline_distance(points, x):
+  """Distance from x to the polyline `points`."""
+  a, b = points[:-1], points[1:]
+  ab = b - a
+  t = np.clip(np.einsum("ij,ij->i", x - a, ab)
+              / np.maximum(np.einsum("ij,ij->i", ab, ab), 1e-12), 0., 1.)
+  return float(np.linalg.norm(a + t[:, None] * ab - x, axis=1).min())
+
+
+def _secondary(t, primaries):
+  return (t.id not in primaries and t.charge and t.name not in ELECTRONS
+          and t.range_um > CLEAN_RANGE_UM and len(t.points))
+
+
 def negative_event(ev, devz):
   """(event with the anchor as vertex, record) or None if unclean."""
-  prim = [t for t in ev.tracks if t.parent == 0]
-  if len(prim) != 1 or len(prim[0].points) < 2:
+  prim = [t for t in ev.tracks if t.parent == 0 and len(t.points) > 1]
+  if not prim:
     return None
+  ids = {t.id for t in prim}
+  near = [t for t in ev.tracks if _secondary(t, ids)]
   pr = prim[0]
   end = pr.points[-1]
-  stop = (not pr.escaped
+  stop = (len(prim) == 1 and not pr.escaped
           and np.linalg.norm(end - ev.vertex) < ANCHOR_END_UM)
   anchor = end if stop else ev.vertex
   if not devz.in_emulsion(np.array([anchor[2]]))[0]:
     return None
-  if not stop and np.linalg.norm(end - anchor) < CLEAN_RADIUS_UM:
+  if not stop and any(np.linalg.norm(t.points[-1] - anchor)
+                      < CLEAN_RADIUS_UM
+                      or polyline_distance(t.points, anchor) > PASS_MAX_UM
+                      for t in prim):
     return None
-  for t in ev.tracks:
-    if (t.id != pr.id and t.charge and t.name not in ELECTRONS
-        and t.range_um > CLEAN_RANGE_UM and len(t.points)
-        and np.linalg.norm(t.points[0] - anchor) < CLEAN_RADIUS_UM):
-      return None
-  rec = dict(kind="stop" if stop else "through", species=pr.name,
-             ke_mev=round(pr.ke, 4), range_um=round(pr.range_um, 2),
+  near = [t for t in near
+          if np.linalg.norm(t.points[0] - anchor) < CLEAN_RADIUS_UM]
+  prongs = [t for t in near if t.parent == pr.id
+            and np.linalg.norm(t.points[0] - end) < STAR_VERTEX_UM]
+  star = stop and pr.name == STAR_PRIMARY
+  if star and (len(prongs) < STAR_MIN_PRONGS or len(near) > len(prongs)):
+    return None
+  if not star and near:
+    return None
+  kind = ("star" if star else "stop") if stop else \
+    ("cross" if len(prim) > 1 else "through")
+  rec = dict(kind=kind, species=pr.name, ke_mev=round(pr.ke, 4),
+             range_um=round(pr.range_um, 2), n_tracks=len(prim),
              anchor_um=[round(float(c), 3) for c in anchor])
+  if star:
+    rec["star_prongs"] = [t.name for t in prongs]
   return replace(ev, vertex=np.asarray(anchor, dtype=float)), rec
+
+
+def outside_event(ev, devz, rng):
+  """Capture event re-anchored on a charged track (capture or decay
+  product) at an XY distance in OUTSIDE_UM from the vertex, no track
+  start (capture, decay or star) within OUTSIDE_CLEAR_UM in XY of the
+  anchor; None if no track qualifies."""
+  r = rng.uniform(*OUTSIDE_UM)
+  starts = np.array([t.points[0] for t in ev.tracks
+                     if _secondary(t, set())])
+  prongs = [t for t in ev.tracks if _secondary(t, set())]
+  for k in rng.permutation(len(prongs)):
+    t = prongs[k]
+    dxy = np.hypot(*(t.points[:, :2] - ev.vertex[:2]).T)
+    far = np.flatnonzero(dxy >= r)
+    if not len(far):
+      continue
+    anchor = t.points[far[0]]
+    if not devz.in_emulsion(np.array([anchor[2]]))[0]:
+      continue
+    if len(starts) and np.hypot(*(starts[:, :2] - anchor[:2]).T).min() \
+        < OUTSIDE_CLEAR_UM:
+      continue
+    rec = dict(kind="outside", species=t.name, prong_id=t.id,
+               distance_xy_um=round(float(dxy[far[0]]), 2),
+               capture_um=[round(float(c), 3) for c in ev.vertex],
+               anchor_um=[round(float(c), 3) for c in anchor])
+    out = replace(ev, vertex=np.asarray(anchor, dtype=float))
+    out.negative = rec
+    out.capture = np.asarray(ev.vertex, dtype=float)
+    return out
+  return None
+
+
+def randomised(optics, emulsion, background, rng):
+  """Randomised signal rendering and the record of the draws."""
+  def factor(lo_hi):
+    return float(np.exp(rng.uniform(*np.log(lo_hi))))
+  d = dict(track_weight=factor(TRACK_WEIGHT_FACTOR),
+           grain_sigma=factor(GRAIN_SIGMA_FACTOR),
+           defocus_slope=factor(DEFOCUS_SLOPE_FACTOR),
+           defocus_power=float(rng.uniform(*DEFOCUS_POWER)),
+           grain_spread=float(rng.uniform(*GRAIN_SPREAD)),
+           image_blur=factor(IMAGE_BLUR_FACTOR),
+           min_transmission=factor(MIN_TRANSMISSION_FACTOR))
+  o = replace(optics,
+              grain_sigma_um=optics.grain_sigma_um * d["grain_sigma"],
+              defocus_slope=optics.defocus_slope * d["defocus_slope"],
+              defocus_power=d["defocus_power"],
+              image_blur_px=optics.image_blur_px * d["image_blur"])
+  e = replace(emulsion,
+              track_weight=emulsion.track_weight * d["track_weight"],
+              grain_spread=d["grain_spread"])
+  b = replace(background, min_transmission=min(
+    1., background.min_transmission * d["min_transmission"]))
+  rec = {k: round(v, 4) for k, v in d.items()}
+  rec.update(track_weight_abs=round(e.track_weight, 4),
+             grain_sigma_um_abs=round(o.grain_sigma_um, 4),
+             defocus_slope_abs=round(o.defocus_slope, 5),
+             image_blur_px_abs=round(o.image_blur_px, 4),
+             min_transmission_abs=round(b.min_transmission, 5))
+  return o, e, b, rec
 
 
 def render_sample(s, ev, pair, args, optics, emulsion, background, rng,
                   taken):
   ja, jb, sa, sb, dx, dy, dk, cxy = pair
+  dr = None
+  if args.randomise:
+    optics, emulsion, background, dr = randomised(optics, emulsion,
+                                                  background, rng)
   o = replace(optics, n_slices=len(sa), size_px=sa[0].shape[0])
   n = o.size_px
   devz = render.DevelopedZ(args.layers, o.shrink)
@@ -246,7 +374,12 @@ def render_sample(s, ev, pair, args, optics, emulsion, background, rng,
     out.update({f"emb_{tag}": emb, f"real_{tag}": bg, f"cls_{tag}": lab})
     meta[f"origin_{tag}"] = [oc, orow, ok]
     meta[f"truth_{tag}"] = cli.truth_record(ev, pv, counts)
-  if args.negative:
+    if args.outside:
+      c = pv.to_view(ev.capture[None, :])[0]
+      ev.negative[f"capture_{tag}"] = [round(float(x), 2) for x in c]
+  if dr:
+    meta["randomisation"] = dr
+  if args.negative or args.outside:
     meta["negative"] = ev.negative
     for tag in ("a", "b"):
       meta[f"truth_{tag}"]["vertices"][0].update(
@@ -255,7 +388,7 @@ def render_sample(s, ev, pair, args, optics, emulsion, background, rng,
   np.savez_compressed(d / f"s{s:05d}.npz", **out)
   (d / f"s{s:05d}.json").write_text(json.dumps(meta))
   vtx = meta["truth_a"]["vertices"][0]
-  prongs = 0 if args.negative else sum(
+  prongs = 0 if args.negative or args.outside else sum(
     1 for t in meta["truth_a"]["tracks"]
     if t["vertex_start"] == vtx["index"] and t["charge"])
   return [s, ev.index, Path(ja).name, Path(jb).name, round(vtx["col"], 2),
@@ -279,6 +412,15 @@ def render_pair_task(p, pair_files, samples, args, optics, emulsion,
   for s in samples:
     if args.negative:
       ev = _negatives(args)[s % len(_negatives(args))]
+    elif args.outside:
+      devz = render.DevelopedZ(ev_file.layers, render.Optics().shrink)
+      for t in range(OUTSIDE_EVENT_TRIES):
+        ev = outside_event(ev_file.event((s + t) % len(ev_file)), devz,
+                           rng)
+        if ev:
+          break
+      else:
+        continue
     else:
       ev = ev_file.event(s % len(ev_file))
     row = render_sample(s, ev, pair, args, optics, emulsion, background,
@@ -347,6 +489,10 @@ def main():
   parser.add_argument("-j", "--jobs", type=int, default=1)
   parser.add_argument("--negative", action="store_true",
                       help="hard negatives from ./run.py hardneg files")
+  parser.add_argument("--outside", action="store_true",
+                      help="captures re-anchored outside the window")
+  parser.add_argument("--randomise", action="store_true",
+                      help="per-sample signal rendering randomisation")
   args = parser.parse_args()
 
   optics, emulsion, background = calibrate.apply_values(
@@ -367,8 +513,11 @@ def main():
   print(f"{len(pairs)} usable pairs, {len(groups)} used", file=sys.stderr)
   (CROP_DIR / args.name).mkdir(parents=True, exist_ok=True)
   first_pair = args.first // args.per_pair
-  tasks = [(first_pair + g, pairs[first_pair + g], grp, args, optics,
-            emulsion, background) for g, grp in enumerate(groups)]
+  # Pair indices wrap when --first goes past the usable pairs (a pair is
+  # then reused with another seed and other places)
+  tasks = [(first_pair + g, pairs[(first_pair + g) % len(pairs)], grp,
+            args, optics, emulsion, background)
+           for g, grp in enumerate(groups)]
   rows = []
   if args.jobs > 1:
     ctx = multiprocessing.get_context("spawn")
