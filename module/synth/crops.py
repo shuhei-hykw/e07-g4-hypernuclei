@@ -5,7 +5,8 @@ small patches of two overlapping real full-scan views.
     [--track-weight W] [--exclude LIST] [--per-pair 4] [-j N]
 
 Only the patches around the vertex are rendered (PATCH_PX square,
-PATCH_SLICES slices), so a sample costs a fraction of a full view.
+--slices slices, default PATCH_SLICES), so a sample costs a fraction of
+a full view.
 Sample s embeds event s mod (events in ROOT); every --per-pair samples
 share one real view pair: A from the training split of the real views
 and its neighbour B at VX + 1, also in the training split, neither in
@@ -22,15 +23,17 @@ slice shifted by up to JITTER_SLICES, kept inside the stack. B's patch
 covers the same place (shifted by the pair offset).
 
 Output data/crops/NAME/:
-  sNNNNN.npz  emb_a, real_a, emb_b, real_b: uint8 (PATCH_SLICES,
+  sNNNNN.npz  emb_a, real_a, emb_b, real_b: uint8 (--slices,
               PATCH_PX, PATCH_PX) embedded and real patches; cls_a, cls_b:
               per-pixel label class as in labels.npz (1 capture products,
               2 hypernuclear decay products, 3 other secondaries)
   sNNNNN.json views, pair offset, patch origin (col0, row0, k0) in each
               full view, the truth record (vertices and tracks in patch
-              coordinates) of A and of B, seed and event
+              coordinates) of A and of B, seed and event, the sample
+              "kind" and its "label" (positive or negative)
   index.csv   one row per sample: sample, event, view_a, view_b, vertex
-              in the patch of A (col, row, slice), n_capture_prongs
+              in the patch of A (col, row, slice), n_capture_prongs,
+              kind
 
 --negative renders hard negatives from ./run.py hardneg files (one
 primary, no capture) in the same format. The anchor replacing the
@@ -62,6 +65,20 @@ stopped and captured at rest, not decayed in flight) translated so
 that its end is the capture vertex. Only its polyline is used (its own
 capture products are dropped); its grains follow its dE/dx, it gets
 class 1 and its truth track has "incoming": true and vertex_end 0.
+
+--interaction renders positives from ./run.py hardneg --kind inel or
+pidecay files: the end of the primary, inside the emulsion and at least
+INCOMING_MIN_UM from its start, is the vertex; the primary is the
+incoming track. Kinds: "kink" (inelastic, one charged prong turned by
+at least KINK_MIN_DEG), "prong2", "prong3" (three or more prongs) and
+"pidecay" (pi+ -> mu+ at rest). Prongs are charged, not electrons,
+longer than CLEAN_RANGE_UM and start within STAR_VERTEX_UM of the end.
+The json record is "positive" (kinds in POSITIVE_KINDS: capture, star
+and these) or "negative".
+
+--kind K keeps only events of kind K and names the samples K; "layer"
+(./run.py hardneg --kind layer) selects as "cross". Without it the kind
+is that of the event (capture for the Nagara files).
 
 --randomise draws the signal rendering per sample (domain
 randomisation against render-vs-real differences; the real background
@@ -118,8 +135,18 @@ OUTSIDE_UM = (60., 90.)
 PASS_MAX_UM = 40.         # through / cross primaries near the anchor
 OUTSIDE_CLEAR_UM = 40.
 OUTSIDE_EVENT_TRIES = 20
+INCOMING_MIN_UM = 150.    # interaction primaries: start to vertex
+KINK_MIN_DEG = 15.
+DIRECTION_UM = 10.        # track direction from the first / last 10 um
+INELASTIC = "Inelastic"
+DECAY = "Decay"
+PIDECAY = ("pi+", "mu+")
+INTERACTION_KINDS = ("kink", "prong2", "prong3", "pidecay")
+POSITIVE_KINDS = ("capture", "star") + INTERACTION_KINDS
+NEGATIVE_KINDS = ("through", "stop", "cross", "layer")
+KIND_ALIAS = {"layer": "cross"}   # layer files select as cross
 INDEX_COLUMNS = ["sample", "event", "view_a", "view_b", "col", "row",
-                 "slice", "n_capture_prongs"]
+                 "slice", "n_capture_prongs", "kind"]
 
 
 def used_views():
@@ -149,12 +176,12 @@ def train_pairs(exclude, rng):
   return [pairs[i] for i in rng.permutation(len(pairs))]
 
 
-def patch_view(view, col0, row0, k0, o):
-  """View of the patch whose corner is (col0, row0, k0) in `view`."""
-  p = replace(o, size_px=PATCH_PX, n_slices=PATCH_SLICES)
+def patch_view(view, col0, row0, k0, o, m):
+  """View of the m-slice patch whose corner is (col0, row0, k0)."""
+  p = replace(o, size_px=PATCH_PX, n_slices=m)
   cx = view.cx + (col0 + PATCH_PX / 2. - o.size_px / 2.) * o.pixel_um
   cy = view.cy + (row0 + PATCH_PX / 2. - o.size_px / 2.) * o.pixel_um
-  cz = view.czdev + (k0 + (PATCH_SLICES - 1) / 2.
+  cz = view.czdev + (k0 + (m - 1) / 2.
                      - (o.n_slices - 1) / 2.) * o.dz_um
   return render.View(cx, cy, cz, view.devz, p)
 
@@ -197,11 +224,11 @@ def place(rng, n, dx, dy, taken):
   return None
 
 
-def window(rng, k, n):
-  """First slice of the patch window around slice k, inside the stack."""
-  k0 = int(round(k)) - PATCH_SLICES // 2 \
+def window(rng, k, n, m):
+  """First slice of the m-slice window around slice k, in the stack."""
+  k0 = int(round(k)) - m // 2 \
     + int(rng.integers(-JITTER_SLICES, JITTER_SLICES + 1))
-  return int(np.clip(k0, 0, n - PATCH_SLICES))
+  return int(np.clip(k0, 0, n - m))
 
 
 def corner(rng, col, row, n):
@@ -262,6 +289,58 @@ def negative_event(ev, devz):
   if star:
     rec["star_prongs"] = [t.name for t in prongs]
   return replace(ev, vertex=np.asarray(anchor, dtype=float)), rec
+
+
+def direction(points, from_end):
+  """Unit direction of a polyline over its last (from_end) or first
+  DIRECTION_UM, pointing along the motion."""
+  p = points[::-1] if from_end else points
+  d = np.linalg.norm(p - p[0], axis=1)
+  i = int(np.argmax(d >= DIRECTION_UM)) if (d >= DIRECTION_UM).any() \
+    else len(p) - 1
+  v = p[i] - p[0]
+  v = -v if from_end else v
+  return v / max(np.linalg.norm(v), 1e-12)
+
+
+def interaction_event(ev, devz):
+  """(event with the primary's end as vertex, record) for an inelastic
+  interaction (kink, prong2, prong3) or a pi+ -> mu+ decay (pidecay) of
+  the primary inside the emulsion, at least INCOMING_MIN_UM from its
+  start; None otherwise."""
+  prim = [t for t in ev.tracks if t.parent == 0 and len(t.points) > 1]
+  if len(prim) != 1 or prim[0].escaped:
+    return None
+  pr = prim[0]
+  end = pr.points[-1]
+  if np.linalg.norm(end - pr.points[0]) < INCOMING_MIN_UM \
+      or not devz.in_emulsion(np.array([end[2]]))[0]:
+    return None
+  daughters = [t for t in ev.tracks if t.parent == pr.id
+               and np.linalg.norm(t.points[0] - end) < STAR_VERTEX_UM]
+  prongs = [t for t in daughters if _secondary(t, {pr.id})]
+  procs = {t.process for t in daughters}
+  rec = dict(species=pr.name, ke_mev=round(pr.ke, 4),
+             range_um=round(pr.range_um, 2), n_prongs=len(prongs),
+             prongs=[t.name for t in prongs],
+             anchor_um=[round(float(c), 3) for c in end])
+  if pr.name == PIDECAY[0] and DECAY in procs:
+    if not any(t.name == PIDECAY[1] for t in prongs):
+      return None
+    rec["kind"] = "pidecay"
+  elif any(INELASTIC in p for p in procs) and prongs:
+    if len(prongs) == 1:
+      c = float(np.dot(direction(pr.points, True),
+                       direction(prongs[0].points, False)))
+      deg = float(np.degrees(np.arccos(np.clip(c, -1., 1.))))
+      if deg < KINK_MIN_DEG:
+        return None
+      rec.update(kind="kink", kink_deg=round(deg, 2))
+    else:
+      rec["kind"] = "prong2" if len(prongs) == 2 else "prong3"
+  else:
+    return None
+  return replace(ev, vertex=np.asarray(end, dtype=float)), rec
 
 
 def outside_event(ev, devz, rng):
@@ -397,15 +476,18 @@ def render_sample(s, ev, pair, args, optics, emulsion, background, rng,
   if args.incoming:
     ev = with_incoming(ev, args.incoming, rng)
   grains = twoview.signal_grains(ev, devz, emulsion, rng)
-  if args.negative:
+  if args.negative and args.kind not in POSITIVE_KINDS:
     grains[1][grains[1] != render.LABEL_JUNK] = render.LABEL_OTHER
   c0, r0 = corner(rng, col, row, n)
-  k0 = window(rng, k, o.n_slices)
+  m = args.slices
+  if o.n_slices < m:
+    raise SystemExit(f"{ja}: {o.n_slices} slices < --slices {m}")
+  k0 = window(rng, k, o.n_slices, m)
   out, meta = {}, dict(
     sample=s, event=ev.index, root_file=str(args.root_file),
     seed=args.seed, commit=cli.git_commit(), model=args.model,
     track_weight=emulsion.track_weight, pixel_um=o.pixel_um,
-    patch_px=PATCH_PX, patch_slices=PATCH_SLICES,
+    patch_px=PATCH_PX, patch_slices=m,
     pair=dict(view_a=str(ja), view_b=str(jb), dx_px=dx, dy_px=dy,
               dk_slices=dk, corr_xy=round(cxy, 4),
               convention="B(col, row, k + dk) = A(col + dx, row + dy, k)"))
@@ -415,8 +497,8 @@ def render_sample(s, ev, pair, args, optics, emulsion, background, rng,
     oc, orow, ok = origin
     oc = int(np.clip(oc, 0, n - PATCH_PX))
     orow = int(np.clip(orow, 0, n - PATCH_PX))
-    ok = int(np.clip(ok, 0, o.n_slices - PATCH_SLICES))
-    pv = patch_view(view, oc, orow, ok, o)
+    ok = int(np.clip(ok, 0, o.n_slices - m))
+    pv = patch_view(view, oc, orow, ok, o, m)
     emb, bg, lab, counts = render_patch(pv, stack, ok, oc, orow, grains,
                                         background.min_transmission)
     out.update({f"emb_{tag}": emb, f"real_{tag}": bg, f"cls_{tag}": lab})
@@ -433,20 +515,27 @@ def render_sample(s, ev, pair, args, optics, emulsion, background, rng,
     meta["randomisation"] = dr
   if args.incoming:
     meta["incoming"] = dict(ev.incoming, file=str(args.incoming))
-  if args.negative or args.outside:
-    meta["negative"] = ev.negative
+  kind = ev.negative["kind"] if args.negative or args.outside \
+    or args.interaction else "capture"
+  kind = args.kind or kind
+  meta.update(kind=kind, label="positive" if kind in POSITIVE_KINDS
+              else "negative")
+  if args.negative or args.outside or args.interaction:
+    meta["negative" if kind not in POSITIVE_KINDS else "positive"] = \
+      dict(ev.negative, kind=kind)
     for tag in ("a", "b"):
       meta[f"truth_{tag}"]["vertices"][0].update(
-        type=ev.negative["kind"], parent=ev.negative["species"])
+        type=kind, parent=ev.negative["species"])
   d = CROP_DIR / args.name
   np.savez_compressed(d / f"s{s:05d}.npz", **out)
   (d / f"s{s:05d}.json").write_text(json.dumps(meta))
   vtx = meta["truth_a"]["vertices"][0]
-  prongs = 0 if args.negative or args.outside else sum(
+  prongs = 0 if args.negative or args.outside or args.interaction \
+    else sum(
     1 for t in meta["truth_a"]["tracks"]
     if t["vertex_start"] == vtx["index"] and t["charge"])
   return [s, ev.index, Path(ja).name, Path(jb).name, round(vtx["col"], 2),
-          round(vtx["row"], 2), round(vtx["slice"], 3), prongs]
+          round(vtx["row"], 2), round(vtx["slice"], 3), prongs, kind]
 
 
 def render_pair_task(p, pair_files, samples, args, optics, emulsion,
@@ -464,7 +553,7 @@ def render_pair_task(p, pair_files, samples, args, optics, emulsion,
   pair = (ja, jb, sa, sb, dx, dy, dk, cxy)
   rows, taken = [], []
   for s in samples:
-    if args.negative:
+    if args.negative or args.interaction:
       ev = _negatives(args)[s % len(_negatives(args))]
     elif args.outside:
       devz = render.DevelopedZ(ev_file.layers, render.Optics().shrink)
@@ -497,20 +586,23 @@ _NEGATIVES = {}
 
 
 def _negatives(args):
-  """Clean hard-negative events of args.root_file, with their record
-  as attribute `negative`."""
+  """Clean hard-negative (or, with --interaction, interaction) events
+  of args.root_file of kind --kind, with their record as attribute
+  `negative`."""
   if args.root_file not in _NEGATIVES:
     ef = _events(args.root_file)
     devz = render.DevelopedZ(ef.layers, render.Optics().shrink)
     out = []
+    want = KIND_ALIAS.get(args.kind, args.kind)
     for i in range(len(ef)):
-      r = negative_event(ef.event(i), devz)
-      if r:
+      r = interaction_event(ef.event(i), devz) if args.interaction \
+        else negative_event(ef.event(i), devz)
+      if r and (want is None or r[1]["kind"] == want):
         ev, rec = r
         ev.negative = rec
         out.append(ev)
     if not out:
-      raise SystemExit(f"{args.root_file}: no clean negative events")
+      raise SystemExit(f"{args.root_file}: no events of kind {want}")
     _NEGATIVES[args.root_file] = out
   return _NEGATIVES[args.root_file]
 
@@ -547,6 +639,14 @@ def main():
                       help="captures re-anchored outside the window")
   parser.add_argument("--incoming", metavar="XI_FILE",
                       help="add an incoming Xi- from this hardneg xi file")
+  parser.add_argument("--interaction", action="store_true",
+                      help="interaction vertices of hardneg inel / "
+                      "pidecay files (positives)")
+  parser.add_argument("--kind", choices=POSITIVE_KINDS + NEGATIVE_KINDS
+                      + ("outside",),
+                      help="keep only events of this kind (sample kind)")
+  parser.add_argument("--slices", type=int, default=PATCH_SLICES,
+                      help="slices per patch")
   parser.add_argument("--randomise", action="store_true",
                       help="per-sample signal rendering randomisation")
   args = parser.parse_args()

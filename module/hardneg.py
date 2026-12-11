@@ -5,6 +5,9 @@
   ./run.py hardneg --kind cross --name hardneg_cross --events 1100
   ./run.py hardneg --kind star --name hardneg_star --events 1500
   ./run.py hardneg --kind xi --name xi_incoming --events 2000
+  ./run.py hardneg --kind inel --name inel --events 40000
+  ./run.py hardneg --kind layer --name hardneg_layer --events 1100
+  ./run.py hardneg --kind pidecay --name pidecay --events 1000
 
 No Xi- capture. The reference point (the gun
 "center", stored as the event vertex) lies in a random thick emulsion
@@ -24,6 +27,17 @@ layer, at least LAYER_MARGIN_UM from its surfaces.
   star     pi- stopping as in "stop" (the pi- range-energy relation);
            its nuclear capture at rest makes a star with the pi- as
            one prong
+  layer    two through tracks whose XY projections cross within
+           LAYER_XY_UM of the reference point at a projected angle of
+           at least LAYER_MIN_ANGLE_DEG, |dz| between the lines at the
+           crossing uniform in LAYER_DZ_UM: a fake crossing at depth
+  inel     a positive: p or pi+- (INEL momenta) started at the
+           reference point; the few percent that interact inelastically
+           in the emulsion give kinks, 2-prong vertices and spallation
+           stars with the primary as the incoming track (./run.py
+           crops --interaction)
+  pidecay  a positive: stopping pi+ (as "stop") whose decay at rest
+           makes a pi -> mu kink (./run.py crops --interaction decay)
   xi       not a negative: stopping Xi- tracks for the incoming track
            of the capture crops (./run.py crops --incoming); polar
            angle to the beam axis (+z, the sheet normal) uniform in cos
@@ -60,6 +74,12 @@ CROSS_XY_UM = 5.
 CROSS_DZ_UM = 30.
 CROSS_MIN_UM = 10.
 MAX_TRIES = 1000
+LAYER_XY_UM = 2.
+LAYER_DZ_UM = (5., 30.)
+LAYER_MIN_ANGLE_DEG = 20.
+INEL = {"p": (300., 1500.), "pi+": (200., 1000.),
+        "pi-": (200., 1000.)}               # MeV/c, log-uniform
+PIDECAY = "pi+"
 STAR = "pi-"
 XI = "Xi-"
 XI_MASS_MEV = 1321.71
@@ -174,9 +194,32 @@ def cross_tracks(center, rng):
   raise RuntimeError("no crossing configuration found")
 
 
+def layer_tracks(center, rng):
+  """Two through tracks crossing in XY near center, apart in depth."""
+  for _ in range(MAX_TRIES):
+    dz = rng.uniform(*LAYER_DZ_UM)
+    a = through_track(center + [0., 0., dz / 2.], rng)
+    b = through_track(center + [0., 0., -dz / 2.], rng)
+    da, db = a[2] / np.linalg.norm(a[2]), b[2] / np.linalg.norm(b[2])
+    ua, ub = da[:2], db[:2]
+    det = ua[0] * ub[1] - ua[1] * ub[0]
+    na, nb = np.linalg.norm(ua), np.linalg.norm(ub)
+    if na * nb < 1e-9 or abs(det) / (na * nb) < np.sin(
+        np.radians(LAYER_MIN_ANGLE_DEG)):
+      continue
+    # Projected crossing: center + s ua = center + t ub (exact here),
+    # then jitter both lines in XY so the crossing moves off center
+    shift = rng.uniform(-1., 1., 2) * LAYER_XY_UM
+    a = (a[0], a[1] + [*shift, 0.], a[2], a[3])
+    b = (b[0], b[1] + [*shift, 0.], b[2], b[3])
+    return [a, b], dz
+  raise RuntimeError("no layered crossing found")
+
+
 def make_gun(kind, n_events, rng):
   layers = singletrack.thick_layers()
-  table = range_table() if kind in ("stop", "star", "xi") else None
+  table = range_table() if kind in ("stop", "star", "xi", "pidecay") \
+    else None
   rows, meta = [], []
   for ev in range(n_events):
     l = layers[int(rng.integers(len(layers)))]
@@ -191,6 +234,15 @@ def make_gun(kind, n_events, rng):
       tracks = [through_track(target, rng)]
     elif kind == "cross":
       tracks, sep = cross_tracks(center, rng)
+    elif kind == "layer":
+      tracks, sep = layer_tracks(center, rng)
+    elif kind == "inel":
+      name = str(rng.choice(list(INEL)))
+      p = float(np.exp(rng.uniform(*np.log(INEL[name]))))
+      d = random_direction(rng)
+      tracks = [(name, center, p * d, 0.)]
+    elif kind == "pidecay":
+      tracks = [stop_track(PIDECAY, center, table, rng)]
     elif kind == "xi":
       tracks = [stop_track(XI, center, table, rng, xi_direction(rng),
                            XI_RANGE_UM)]
@@ -204,7 +256,9 @@ def make_gun(kind, n_events, rng):
                    "p_mev": round(float(np.linalg.norm(pv)), 3),
                    "length_um": round(length, 2),
                    "min_line_distance_um":
-                     "" if sep is None else round(sep, 2)})
+                     "" if sep is None or kind == "layer"
+                     else round(sep, 2),
+                   "dz_um": round(sep, 2) if kind == "layer" else ""})
   return rows, meta
 
 
@@ -212,7 +266,8 @@ def main():
   parser = argparse.ArgumentParser(
     description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
   parser.add_argument("--kind", required=True,
-                      choices=("through", "stop", "cross", "star", "xi"))
+                      choices=("through", "stop", "cross", "star", "xi",
+                               "layer", "inel", "pidecay"))
   parser.add_argument("--name", required=True)
   parser.add_argument("--events", type=int, required=True)
   parser.add_argument("--seed", type=int, default=1)

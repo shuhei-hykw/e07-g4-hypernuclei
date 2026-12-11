@@ -1044,6 +1044,24 @@ capture products dropped; grains follow its dE/dx, class 1, truth
 track `incoming`). `data/run_crops_dr2.sh`: `crops_v26dr2_train` (3000
 samples, seed 5300, randomised as `crops_v26dr_train`; 2996 written,
 one pair rejected, all with an incoming Xi-; 11 GB).
+The v9 crop CNN trained on these still ranked real stars below chance,
+and the target became any physical vertex (alpha and pi- stars,
+spallation, Xi captures) against junk blobs and fake crossings.
+`data/run_crops_v27.sh` renders one 51-slice (`--slices 51`; real views
+have 56), randomised set per kind under `crops_v27/<kind>`, each with
+its own index.csv (column `kind`) and json fields `kind` and `label`
+(positive / negative), plus a `positive` or `negative` record.
+Positives: `prong3`, `kink`, `prong2` (1000 each; `./run.py hardneg
+--kind inel`: p 300-1500 MeV/c and pi+- 200-1000 MeV/c started in the
+emulsion, 3 x 20000 events, about 7 % interacting inelastically in the
+emulsion; `./run.py crops --interaction`, the primary is the incoming
+track, kinks turned >= 15 deg), `capture` (3000, with the incoming
+Xi-), `star` (1000, pi- stars, classes not relabelled) and `pidecay`
+(500, stopping pi+ -> mu+). Negatives: `layer` (1000; `--kind layer`:
+two through tracks crossing within 2 um in XY, 5-30 um apart in depth
+at the crossing, projected angle >= 20 deg), `cross`, `through`, `stop`
+and `outside` (1000 each). Near the stack ends the vertex lies off the
+window centre (the window is clipped to the stack).
 Real-star ranking on the owner pool (e07-fullscan b50d497,
 `recall_curve.txt`, 70 eye-good stars, 12 um): top 16 per view
 logistic 0.51, without mean_intens 0.41, darkness 0.34, n_tracks_max
