@@ -1060,7 +1060,9 @@ Xi-), `star` (1000, pi- stars, classes not relabelled) and `pidecay`
 (500, stopping pi+ -> mu+). Negatives: `layer` (1000; `--kind layer`:
 two through tracks crossing within 2 um in XY, 5-30 um apart in depth
 at the crossing, projected angle >= 20 deg), `cross`, `through`, `stop`
-and `outside` (1000 each). Near the stack ends the vertex lies off the
+and `outside` (1000 each). Written: prong3, kink, prong2, layer,
+outside 1000; capture 2992; cross, through, star 996; stop 992;
+pidecay 496 (two pairs rejected in places; 69 GB). Near the stack ends the vertex lies off the
 window centre (the window is clipped to the stack).
 Real-star ranking on the owner pool (e07-fullscan b50d497,
 `recall_curve.txt`, 70 eye-good stars, 12 um): top 16 per view
