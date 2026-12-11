@@ -4,29 +4,46 @@
 # (inelastic p / pi+- interactions, three gun files), capture (with the
 # incoming Xi-), star (pi- capture at rest), pidecay; negatives: layer
 # (fake crossings 5-30 um apart in depth), cross, through, stop, outside.
-# Sets in priority order; the gun files are made first.
+# Sets in priority order; the gun files are made first (if missing).
+# Resumable: a finished set gets a DONE file and is skipped; an
+# unfinished set (interrupted run) is removed and rendered again.
 set -e
-./run.py hardneg --kind inel --name inel_a --events 20000 --seed 91
-./run.py hardneg --kind inel --name inel_b --events 20000 --seed 92
-./run.py hardneg --kind inel --name inel_c --events 20000 --seed 93
-./run.py hardneg --kind layer --name hardneg_layer --events 1100 --seed 94
-./run.py hardneg --kind pidecay --name pidecay --events 800 --seed 95
+OUT=data/crops/crops_v27
+gun() {
+  [ -f data/sim/$2.root ] || ./run.py hardneg --kind $1 --name $2 \
+    --events $3 --seed $4
+}
+gun inel inel_a 20000 91
+gun inel inel_b 20000 92
+gun inel inel_c 20000 93
+gun layer hardneg_layer 1100 94
+gun pidecay pidecay 800 95
+# 0 if the set is done, else clear any partial set
+todo() {
+  [ -f $OUT/$1/DONE ] && return 1
+  rm -rf $OUT/$1
+  return 0
+}
 COMMON="--model output/signal_model_v20.json --track-weight 0.57 \
   --exclude output/labels/excluded_background_views.txt --randomise \
   --slices 51 -j 6"
 # Interaction kinds: 1000 samples over the three inel files
 inel() {
+  todo $1 || return 0
   ./run.py crops data/sim/inel_a.root --name crops_v27/$1 --kind $1 \
     --interaction --samples 336 --seed $2 $COMMON
   ./run.py crops data/sim/inel_b.root --name crops_v27/$1 --kind $1 \
     --interaction --samples 336 --first 336 --seed $2 $COMMON
   ./run.py crops data/sim/inel_c.root --name crops_v27/$1 --kind $1 \
     --interaction --samples 328 --first 672 --seed $2 $COMMON
+  touch $OUT/$1/DONE
   echo "SET_DONE $1"
 }
 one() {
   name=$1; shift
+  todo $name || return 0
   ./run.py crops "$@" --name crops_v27/$name --kind $name $COMMON
+  touch $OUT/$name/DONE
   echo "SET_DONE $name"
 }
 inel prong3 8100
